@@ -119,10 +119,10 @@ items, which always split regardless of these settings.
 
 ## Following the terminal's folder
 
-Turn on **Follow the terminal's folder** under **Settings → Extensions →
-Files** to start the tree at the focused terminal's current folder instead of
-the project root. The tree follows `cd` and switching terminals, and a bar
-above it shows the folder.
+By default the tree starts at the focused terminal's current folder instead of
+the project root. It follows `cd` and switching terminals, and a bar above it
+shows the folder. Turn off **Follow the terminal's folder** under **Settings →
+Extensions → Files** to always start at the project root.
 
 - **Project Root** in that bar shows the whole project until the terminal
   changes folder or you focus another terminal; **Terminal Folder** goes back.
