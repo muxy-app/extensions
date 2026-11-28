@@ -1,6 +1,6 @@
 {
   "name": "files",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "scripts": {
     "dev": "npm run gen-icons && vite",
     "build": "npm run gen-icons && vite build && node scripts/copy-build-assets.mjs",
@@ -69,6 +69,7 @@
       "files:read",
       "files:write",
       "panels:write",
+      "panes:read",
       "tabs:read",
       "tabs:write",
       "commands:exec",
@@ -79,7 +80,11 @@
       "file.changed",
       "worktree.switched",
       "project.switched",
-      "panel.opened"
+      "panel.opened",
+      "tab.focused",
+      "tab.updated",
+      "pane.focused",
+      "settings.changed"
     ],
     "panels": [
       {
@@ -507,6 +512,13 @@
         "key": "splitBelow",
         "title": "Split below instead of right",
         "description": "Only applies when \"Open files in a split pane\" is on. Off opens to the right of the active pane, on opens below it.",
+        "type": "bool",
+        "defaultValue": false
+      },
+      {
+        "key": "followTerminal",
+        "title": "Follow the terminal's folder",
+        "description": "Start the file tree at the focused terminal's current folder instead of the project root. It follows cd and switching terminals.",
         "type": "bool",
         "defaultValue": false
       }

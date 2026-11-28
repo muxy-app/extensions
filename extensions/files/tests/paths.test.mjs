@@ -10,6 +10,7 @@ import {
   parent_of,
   resolve_rel,
   split_name,
+  terminal_dir,
 } from "@/shared/paths";
 
 test("folder paths end in a slash and the root is empty", () => {
@@ -55,4 +56,19 @@ test("changed_rel maps absolute file.changed payloads to project paths", () => {
   assert.equal(changed_rel({ path: "/x/y/README.md", projectPath: "/x/y" }), "README.md");
   assert.equal(changed_rel({}), null);
   assert.equal(changed_rel(null), null);
+});
+
+test("terminal_dir maps the focused terminal's folder into the project", () => {
+  const panes = (cwd, isFocused = true) => [
+    { id: "other", workingDirectory: "/elsewhere", isFocused: false },
+    { id: "p1", workingDirectory: cwd, isFocused },
+  ];
+  assert.deepEqual(terminal_dir(panes("/work/app/src/lib"), "/work/app"), { key: "p1|/work/app/src/lib", dir: "src/lib/" });
+  assert.deepEqual(terminal_dir(panes("/work/app/"), "/work/app"), { key: "p1|/work/app", dir: "" });
+  assert.equal(terminal_dir(panes("/work/app-old/src"), "/work/app").dir, null);
+  assert.equal(terminal_dir(panes("/work"), "/work/app").dir, null);
+  assert.deepEqual(terminal_dir(panes("C:\\work\\app\\src"), "C:\\work\\app"), { key: "p1|C:/work/app/src", dir: "src/" });
+  assert.equal(terminal_dir(panes("/work/app/src", false), "/work/app"), null);
+  assert.equal(terminal_dir(null, "/work/app"), null);
+  assert.equal(terminal_dir(panes("/work/app/src"), null), null);
 });
