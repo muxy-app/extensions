@@ -96,3 +96,21 @@ export function changed_rel(payload, root = null) {
   if (!path.startsWith(`${projectPath}/`)) return null;
   return strip_slash(path.slice(projectPath.length + 1));
 }
+
+/**
+ * Where the focused terminal in `panes` (from `muxy.panes.list()`) sits
+ * relative to the project at `root`: `{ key, dir }` with a folder path inside
+ * the project ("" for the root itself), `{ key, dir: null }` when it is
+ * outside, or null when no terminal is focused. `key` names the pane and its
+ * folder, so callers can tell when either changes.
+ */
+export function terminal_dir(panes, root) {
+  const pane = Array.isArray(panes) ? panes.find((item) => item?.isFocused) : null;
+  if (!pane || typeof pane.workingDirectory !== "string" || !root) return null;
+  const cwd = strip_slash(pane.workingDirectory.replace(/\\/g, "/"));
+  const base = strip_slash(root.replace(/\\/g, "/"));
+  const key = `${pane.id}|${cwd}`;
+  if (cwd === base) return { key, dir: "" };
+  if (!base || !cwd.startsWith(`${base}/`)) return { key, dir: null };
+  return { key, dir: dir_path(cwd.slice(base.length + 1)) };
+}

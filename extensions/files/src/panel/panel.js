@@ -14,6 +14,7 @@ import {
   parent_of,
   split_name,
   strip_slash,
+  terminal_dir,
 } from "@/shared/paths";
 import { stroke_icon } from "@/shared/icons";
 import {
@@ -39,6 +40,8 @@ const LIST_CONCURRENCY = 6;
 const EVENT_FLUSH_MS = 40;
 const SPRING_LOAD_MS = 650;
 const TYPEAHEAD_RESET_MS = 700;
+const FOLLOW_SETTING = "followTerminal";
+const FOLLOW_DELAY_MS = 60;
 
 const GIT_LABEL = { M: "Modified", R: "Renamed", A: "Added", "?": "Untracked", D: "Deleted" };
 const GIT_BADGE = { M: "M", R: "R", A: "A", "?": "U", D: "D" };
@@ -92,6 +95,17 @@ export class FilesPanel {
 
     this.filter = false;
     this.filterCollapsed = new Set();
+
+    // With "Follow the terminal's folder" on, the tree starts at `base`, the
+    // focused terminal's folder inside the project ("" is the project root).
+    this.base = "";
+    this.baseDepth = 0;
+    this.follow = false;
+    this.outside = false;
+    this.followKey = null;
+    this.pausedKey = null;
+    this.followTimer = 0;
+    this.followToken = 0;
     this.iconTheme = active_theme_id();
     this.iconResolver = null;
     this.iconUris = new Map();
@@ -116,6 +130,7 @@ export class FilesPanel {
 
   start() {
     this.filterBar = h("div", { class: "filter-bar", hidden: true });
+    this.baseBar = h("div", { class: "filter-bar base-bar", hidden: true });
     this.canvas = h("div", { class: "tree-canvas" });
     this.placeholder = h("div", { class: "tree-placeholder", hidden: true });
     this.scroller = h("div", {
@@ -126,7 +141,7 @@ export class FilesPanel {
       "aria-multiselectable": "true",
     });
     this.scroller.append(this.canvas, this.placeholder);
-    this.host.replaceChildren(h("div", { class: "files" }, this.filterBar, this.scroller));
+    this.host.replaceChildren(h("div", { class: "files" }, this.baseBar, this.filterBar, this.scroller));
 
     this.list = new VirtualList(this.scroller, this.canvas, {
       rowHeight: ROW_HEIGHT,
@@ -163,11 +178,18 @@ export class FilesPanel {
     sub("project.switched", () => void this.reload());
     sub("worktree.switched", () => void this.reload());
     sub("panel.opened", (payload) => {
-      if ((payload?.panelID ?? payload?.panelId ?? payload?.id) === "files") requestAnimationFrame(() => this.focusTree());
+      if ((payload?.panelID ?? payload?.panelId ?? payload?.id) !== "files") return;
+      requestAnimationFrame(() => this.focusTree());
+      this.scheduleFollow();
     });
     sub("command.files-toggle-dirty-filter", () => void this.toggleFilter());
     sub("command.files-select-icon-theme", () => void this.openThemeMenu());
     sub("command.files-collapse-all", () => this.collapseAll());
+    for (const name of ["tab.focused", "tab.updated", "pane.focused"]) sub(name, () => this.scheduleFollow());
+    sub("settings.changed", (payload) => {
+      if (payload?.key !== FOLLOW_SETTING) return;
+      void this.readFollowSetting().then(() => this.status === "ready" && this.syncFollow());
+    });
     this.disposers.push(
       muxy.onFocus?.((focused) => focused && this.focusTree()) ?? (() => {}),
       watch_active_theme((id) => void this.applyIconTheme(id)),
@@ -194,6 +216,7 @@ export class FilesPanel {
     clearTimeout(this.memoryTimer);
     clearTimeout(this.springTimer);
     clearTimeout(this.typeahead.timer);
+    clearTimeout(this.followTimer);
     if (this.rowsFrame) cancelAnimationFrame(this.rowsFrame);
     this.setPointerOver(false);
   }
@@ -214,9 +237,14 @@ export class FilesPanel {
     this.filterCollapsed.clear();
     this.status = "loading";
     this.root = null;
+    clearTimeout(this.followTimer);
+    this.setBase("");
+    this.outside = false;
+    this.followKey = this.pausedKey = null;
     this.refreshRows();
 
     const rootPromise = project_root({ fresh: true });
+    const followSetting = this.readFollowSetting();
     const listing = this.list_dir("").then(
       (entries) => ({ entries }),
       (error) => ({ error }),
@@ -234,6 +262,9 @@ export class FilesPanel {
       return;
     }
     this.model.setChildren("", result.entries);
+    await followSetting;
+    await this.syncFollow({ render: false });
+    if (generation !== this.generation) return;
     this.status = "ready";
     this.refreshRows();
     this.focusTree({ initial: true });
@@ -298,7 +329,14 @@ export class FilesPanel {
       if (generation !== this.generation) return false;
       return this.model.setChildren(dir, entries);
     } catch {
-      if (generation !== this.generation || dir === "" || !this.model.get(dir)) return false;
+      if (generation !== this.generation) return false;
+      if (dir !== "" && dir === this.base) {
+        // The terminal's folder is gone: show the project root.
+        this.setBase("");
+        this.model.remove(dir);
+        return true;
+      }
+      if (dir === "" || !this.model.get(dir)) return false;
       // The folder is gone (deleted or renamed underneath us).
       this.model.remove(dir);
       return true;
@@ -321,6 +359,105 @@ export class FilesPanel {
     for (const path of this.git.changedFiles.keys()) for (const dir of ancestors_of(path)) dirs.add(dir);
     const results = await Promise.all([...dirs].map((dir) => (this.model.isLoaded(dir) ? false : this.load(dir))));
     if (results.some(Boolean)) this.requestRows();
+  }
+
+  // ---- Following the terminal ------------------------------------------------------
+
+  async readFollowSetting() {
+    try {
+      this.follow = Boolean(await muxy.settings?.get?.(FOLLOW_SETTING));
+    } catch {
+      this.follow = false;
+    }
+  }
+
+  setBase(base) {
+    this.base = base;
+    this.baseDepth = depth_of(base);
+  }
+
+  /** Coalesces the tab and pane events that arrive together into one check. */
+  scheduleFollow() {
+    if (!this.follow || this.status !== "ready") return;
+    clearTimeout(this.followTimer);
+    this.followTimer = setTimeout(() => void this.syncFollow(), FOLLOW_DELAY_MS);
+  }
+
+  /**
+   * Starts the tree at the focused terminal's folder, or at the project root
+   * when following is off, paused, or the terminal is outside the project.
+   * With no terminal focused (an editor tab is active), the tree stays put.
+   */
+  async syncFollow({ render = true } = {}) {
+    const token = ++this.followToken;
+    const generation = this.generation;
+    const stale = () => token !== this.followToken || generation !== this.generation;
+    let target = { key: null, dir: "" };
+    if (this.follow && this.root) {
+      let panes = null;
+      try {
+        panes = await muxy.panes.list();
+      } catch {
+        panes = null;
+      }
+      if (stale()) return;
+      const found = terminal_dir(panes, this.root);
+      if (!found) return;
+      target = found;
+    }
+    if (target.key !== this.pausedKey) this.pausedKey = null;
+    let base = target.dir === null || this.pausedKey ? "" : target.dir;
+    if (base !== "") {
+      await this.ensureLoaded(base);
+      if (stale()) return;
+      if (!this.model.isLoaded(base)) base = "";
+    }
+    this.followKey = target.key;
+    this.outside = target.dir === null;
+    const moved = base !== this.base;
+    this.setBase(base);
+    if (moved) {
+      // Folders that changed while off screen were only marked stale.
+      for (const dir of [...this.stale]) {
+        if (this.isOnScreen(dir)) void this.load(dir).then((changed) => changed && this.requestRows());
+      }
+    }
+    if (!render) return;
+    if (moved) {
+      this.scroller.scrollTop = 0;
+      this.refreshRows();
+    } else {
+      this.renderBaseBar();
+    }
+  }
+
+  /** Shows the project root until the terminal changes folder or another terminal is focused. */
+  pauseFollow(paused) {
+    this.pausedKey = paused ? this.followKey : null;
+    void this.syncFollow();
+  }
+
+  renderBaseBar() {
+    let content = null;
+    if (!this.follow || this.status !== "ready") content = null;
+    else if (this.base !== "") {
+      const label = h("span", { class: "filter-label base-label", title: this.root ? `${this.root}/${strip_slash(this.base)}` : "" }, strip_slash(this.base));
+      content = [label, h("button", { type: "button", class: "link-button", onClick: () => this.pauseFollow(true) }, "Project Root")];
+    } else if (this.outside) {
+      content = [h("span", { class: "filter-label" }, "Terminal is outside this project")];
+    } else if (this.pausedKey && this.pausedKey === this.followKey) {
+      content = [
+        h("span", { class: "filter-label" }, "Project root"),
+        h("button", { type: "button", class: "link-button", onClick: () => this.pauseFollow(false) }, "Terminal Folder"),
+      ];
+    }
+    this.baseBar.hidden = content === null;
+    if (content) this.baseBar.replaceChildren(...content);
+  }
+
+  /** A row's indent below the folder the tree starts from. */
+  depth(entry) {
+    return entry.depth - this.baseDepth;
   }
 
   // ---- File and git events -------------------------------------------------------
@@ -356,9 +493,10 @@ export class FilesPanel {
   }
 
   isOnScreen(dir) {
-    if (dir === "") return true;
+    if (dir === this.base) return true;
     if (this.filter) return true;
-    for (let d = dir; d !== ""; d = parent_of(d)) if (!this.model.expanded.has(d)) return false;
+    if (!is_within(dir, this.base)) return false;
+    for (let d = dir; d !== this.base; d = parent_of(d)) if (!this.model.expanded.has(d)) return false;
     return true;
   }
 
@@ -423,7 +561,7 @@ export class FilesPanel {
       cancelAnimationFrame(this.rowsFrame);
       this.rowsFrame = 0;
     }
-    const rows = this.status === "ready" ? this.model.flatten(this.filterSpec()) : [];
+    const rows = this.status === "ready" ? this.model.flatten(this.filterSpec(), this.base) : [];
     this.list.setItems(rows);
     // Open folders without a listing yet (restored, renamed, or opened while
     // their parent was collapsed) fill in as their listings arrive.
@@ -431,6 +569,7 @@ export class FilesPanel {
       if (!this.loads.has(dir)) void this.load(dir).then((changed) => changed && this.requestRows());
     }
     this.renderPlaceholder(rows.length);
+    this.renderBaseBar();
     this.renderFilterBar();
     this.placeEditor();
     this.syncActiveDescendant();
@@ -462,7 +601,7 @@ export class FilesPanel {
 
   signature(entry) {
     const git = this.git.statusOf(entry) ?? "";
-    return `${entry.depth}${entry.dir ? (this.isOpen(entry) ? "o" : "c") : "f"}${this.selection.has(entry.path) ? "s" : ""}${
+    return `${this.depth(entry)}${entry.dir ? (this.isOpen(entry) ? "o" : "c") : "f"}${this.selection.has(entry.path) ? "s" : ""}${
       this.cursor === entry.path ? "k" : ""
     }${this.drop === entry.path ? "d" : ""}${this.editing?.path === entry.path ? "e" : ""}${git}|${this.iconVersion}`;
   }
@@ -485,7 +624,8 @@ export class FilesPanel {
     const selected = this.selection.has(entry.path);
     const git = this.git.statusOf(entry);
     row.dataset.path = entry.path;
-    row.style.setProperty("--depth", String(entry.depth));
+    const depth = this.depth(entry);
+    row.style.setProperty("--depth", String(depth));
     row.className = cls(
       "row",
       entry.dir && "row-dir",
@@ -497,7 +637,7 @@ export class FilesPanel {
       (this.editing?.path === entry.path || entry.draft) && "row-editing",
       git && GIT_CLASS[git],
     );
-    row.setAttribute("aria-level", String(entry.depth + 1));
+    row.setAttribute("aria-level", String(depth + 1));
     row.setAttribute("aria-selected", String(selected));
     if (entry.dir) row.setAttribute("aria-expanded", String(open));
     else row.removeAttribute("aria-expanded");
@@ -861,7 +1001,7 @@ export class FilesPanel {
     } else {
       this.model.expanded.clear();
     }
-    const top = this.cursor ? this.cursor.split("/")[0] : null;
+    const top = this.cursor && is_within(this.cursor, this.base) ? this.base + this.cursor.slice(this.base.length).split("/")[0] : null;
     this.refreshRows();
     if (top) {
       const path = this.model.get(`${top}/`) ? `${top}/` : top;
@@ -895,11 +1035,11 @@ export class FilesPanel {
   }
 
   async reveal(path, { center = true } = {}) {
-    if (this.filter || this.status !== "ready") return;
+    if (this.filter || this.status !== "ready" || !is_within(path, this.base)) return;
     const generation = this.generation;
-    const dirs = ancestors_of(path);
+    const dirs = ancestors_of(path).filter((dir) => is_within(dir, this.base));
     // All ancestors are listed in parallel rather than one level at a time.
-    await Promise.all(["", ...dirs].map((dir) => this.ensureLoaded(dir)));
+    await Promise.all([this.base, ...dirs].map((dir) => this.ensureLoaded(dir)));
     if (generation !== this.generation || !this.model.get(path)) return;
     let opened = false;
     for (const dir of dirs) {
@@ -1052,11 +1192,11 @@ export class FilesPanel {
     if (!entry) {
       open_menu(
         [
-          { label: "New File…", run: () => void this.startCreate("", "file") },
-          { label: "New Folder…", run: () => void this.startCreate("", "folder") },
+          { label: "New File…", run: () => void this.startCreate(this.base, "file") },
+          { label: "New Folder…", run: () => void this.startCreate(this.base, "folder") },
           "-",
-          { label: "Reveal in Finder", run: () => reveal_in_finder(".") },
-          { label: "Open in Terminal", run: () => this.openTerminal("") },
+          { label: "Reveal in Finder", run: () => reveal_in_finder(this.base) },
+          { label: "Open in Terminal", run: () => this.openTerminal(this.base) },
           "-",
           { label: "Collapse All", run: () => this.collapseAll() },
           { label: "Refresh", run: () => void this.reload() },
@@ -1118,7 +1258,7 @@ export class FilesPanel {
       return;
     }
     const entry = this.rows()[index];
-    this.editing.input.place(index, entry.depth, ROW_HEIGHT);
+    this.editing.input.place(index, this.depth(entry), ROW_HEIGHT);
   }
 
   beginEdit(path, value, selectEnd, commit) {
@@ -1132,7 +1272,7 @@ export class FilesPanel {
     this.editing = { path, input };
     this.list.scrollToIndex(index);
     this.paint();
-    input.show(index, this.rows()[index].depth, ROW_HEIGHT, value, selectEnd);
+    input.show(index, this.depth(this.rows()[index]), ROW_HEIGHT, value, selectEnd);
   }
 
   cancelEdit(refocus = false) {
@@ -1191,7 +1331,7 @@ export class FilesPanel {
   async startCreate(parent, kind) {
     if (this.filter) await this.toggleFilter();
     await this.ensureLoaded(parent);
-    if (parent !== "" && !this.model.expanded.has(parent)) {
+    if (parent !== this.base && !this.model.expanded.has(parent)) {
       this.model.expanded.add(parent);
       this.saveMemory();
     }
@@ -1320,7 +1460,7 @@ export class FilesPanel {
       this.announceMove(path, to);
       moved.push(to);
     }
-    if (target !== "") this.model.expanded.add(target);
+    if (target !== this.base) this.model.expanded.add(target);
     await this.ensureLoaded(target);
     this.refreshRows();
     this.selection = new Set(moved.filter((path) => this.model.indexOf(path) !== -1));
@@ -1358,7 +1498,7 @@ export class FilesPanel {
       if (!this.drag || !event.dataTransfer?.types.includes(DRAG_TYPE)) return;
       const index = this.list.indexAtClientY(event.clientY);
       const entry = index === -1 ? null : this.rows()[index];
-      const target = !entry ? "" : entry.dir ? entry.path : parent_of(entry.path);
+      const target = !entry ? this.base : entry.dir ? entry.path : parent_of(entry.path);
       const allowed = this.drag.paths.some((path) => parent_of(path) !== target && !(path.endsWith("/") && (path === target || is_within(target, path))));
       event.preventDefault();
       event.dataTransfer.dropEffect = allowed ? "move" : "none";
@@ -1385,7 +1525,7 @@ export class FilesPanel {
   setDrop(target, hovered = null) {
     if (target !== this.drop) {
       this.drop = target;
-      this.scroller.classList.toggle("tree-drop-root", target === "");
+      this.scroller.classList.toggle("tree-drop-root", target === this.base);
       clearTimeout(this.springTimer);
       // Hovering a closed folder while dragging springs it open.
       if (target && hovered?.dir && hovered.path === target && !this.isOpen(hovered)) {

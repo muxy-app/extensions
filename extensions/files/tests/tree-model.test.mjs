@@ -139,3 +139,12 @@ test("flatten reports open folders on screen that have no listing yet", () => {
   model.flatten();
   assert.deepEqual(model.missing, ["src/lib/deep/"]);
 });
+
+test("flatten can start from a folder below the project root", () => {
+  const model = project();
+  model.expanded.add("src/");
+  model.expanded.add("src/lib/");
+  assert.deepEqual(paths(model.flatten(null, "src/")), ["src/lib/", "src/lib/a.js", "src/main.js"]);
+  model.setDraft("src/", "file");
+  assert.equal(model.flatten(null, "src/")[0].draft, "file");
+});

@@ -117,6 +117,24 @@ described under [Tabs](#tabs) doesn't apply. The right-click menu keeps its
 **Open in Vertical Split (Right)** and **Open in Horizontal Split (Below)**
 items, which always split regardless of these settings.
 
+## Following the terminal's folder
+
+Turn on **Follow the terminal's folder** under **Settings → Extensions →
+Files** to start the tree at the focused terminal's current folder instead of
+the project root. The tree follows `cd` and switching terminals, and a bar
+above it shows the folder.
+
+- **Project Root** in that bar shows the whole project until the terminal
+  changes folder or you focus another terminal; **Terminal Folder** goes back.
+- When an editor or other non-terminal tab is focused, the tree stays where it
+  is.
+- Files can only list folders inside the project. When the terminal is
+  outside it (for example after `cd ~`), the tree shows the project root and
+  the bar says so.
+
+The terminal's folder comes from `muxy.panes.list()`, which needs the
+`panes:read` permission.
+
 ## Keyboard (file tree)
 
 Focus lands in the tree when the panel opens (or click any row), then:

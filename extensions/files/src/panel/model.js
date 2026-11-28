@@ -134,9 +134,9 @@ export class TreeModel {
   /**
    * Rebuilds the visible row list. `filter`, when given, is
    * `{ visible(entry), open(entry) }` and replaces the expanded set (used by
-   * the changed-files view).
+   * the changed-files view). `base` is the folder the rows start from.
    */
-  flatten(filter = null) {
+  flatten(filter = null, base = "") {
     const rows = [];
     const missing = [];
     const draft = this.draft;
@@ -153,7 +153,7 @@ export class TreeModel {
         if (entry.dir && (filter ? filter.open(entry) : this.expanded.has(entry.path))) walk(entry.path);
       }
     };
-    walk("");
+    walk(base);
     this.rows = rows;
     this.missing = missing;
     const index = new Map();

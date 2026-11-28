@@ -26,6 +26,13 @@
   display: none;
 }
 
+.base-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .link-button {
   padding: var(--s1) var(--s3);
   border: 0;
