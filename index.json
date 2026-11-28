@@ -308,11 +308,12 @@
     {
       "name": "files",
       "description": "File explorer for Muxy",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "permissions": [
         "files:read",
         "files:write",
         "panels:write",
+        "panes:read",
         "tabs:read",
         "tabs:write",
         "commands:exec",
@@ -331,14 +332,14 @@
       ],
       "official": true,
       "downloads": 4,
-      "published_at": "2026-11-26T20:24:29Z",
-      "sha256": "f9580702c87eaa4e0d25cba2c37b9d0ac5c71ba1112f868dba2856d797181918",
-      "size": 28108543,
-      "download_url": "https://github.com/muxy-app/extensions/releases/download/files%402.1.0/files-2.1.0.zip",
-      "icon_url": "https://github.com/muxy-app/extensions/releases/download/files%402.1.0/icon.svg",
+      "published_at": "2026-11-28T18:09:51Z",
+      "sha256": "ddd32533f435a583df0584585de5b4d417937deafeb1385ec3e5d8cbe00eb231",
+      "size": 28112181,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/files%402.2.0/files-2.2.0.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/files%402.2.0/icon.svg",
       "screenshot_urls": [
-        "https://github.com/muxy-app/extensions/releases/download/files%402.1.0/screenshot-1.png",
-        "https://github.com/muxy-app/extensions/releases/download/files%402.1.0/screenshot-2.png"
+        "https://github.com/muxy-app/extensions/releases/download/files%402.2.0/screenshot-1.png",
+        "https://github.com/muxy-app/extensions/releases/download/files%402.2.0/screenshot-2.png"
       ]
     },
     {
@@ -1181,7 +1182,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 1,
+      "downloads": 2,
       "published_at": "2026-11-28T14:43:23Z",
       "sha256": "58ae50bb31b51411c395f4dcb5d9acd1f959a9121df1ba0ac4487bb61a194a3d",
       "size": 2468871,
