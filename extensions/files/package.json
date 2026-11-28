@@ -1,6 +1,6 @@
 {
   "name": "files",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "scripts": {
     "dev": "npm run gen-icons && vite",
     "build": "npm run gen-icons && vite build && node scripts/copy-build-assets.mjs",
@@ -520,7 +520,7 @@
         "title": "Follow the terminal's folder",
         "description": "Start the file tree at the focused terminal's current folder instead of the project root. It follows cd and switching terminals.",
         "type": "bool",
-        "defaultValue": false
+        "defaultValue": true
       }
     ]
   }
