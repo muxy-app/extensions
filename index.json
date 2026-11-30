@@ -27,7 +27,7 @@
         "ai"
       ],
       "official": false,
-      "downloads": 1,
+      "downloads": 3,
       "published_at": "2026-11-26T20:23:52Z",
       "sha256": "97885d9d252bd24d0d9a93fd65e0f58d42c9afbfe0ed517daf50520dbc5cec4f",
       "size": 1656662,
@@ -56,7 +56,7 @@
         "ai"
       ],
       "official": false,
-      "downloads": 1,
+      "downloads": 5,
       "published_at": "2026-11-26T20:23:56Z",
       "sha256": "bf1f4ba93d943d939a796d26119d0847c2e9f9148b2fef37e685b30d382500e3",
       "size": 429709,
@@ -123,7 +123,7 @@
         "developer-tools"
       ],
       "official": false,
-      "downloads": 1,
+      "downloads": 2,
       "published_at": "2026-11-26T20:24:04Z",
       "sha256": "4ad3442de94d2b96355b01a4cd69a2ea4c8caccf9d09be6ea98607f2fcce1a8b",
       "size": 1508884,
@@ -223,7 +223,7 @@
         "sql"
       ],
       "official": true,
-      "downloads": 1,
+      "downloads": 3,
       "published_at": "2026-11-26T20:24:16Z",
       "sha256": "91a427fef5baa46086995d5559e77cd1e31bce9563e6cdd1ac754d04ed8cd2b8",
       "size": 1103672,
@@ -308,7 +308,7 @@
     {
       "name": "files",
       "description": "File explorer for Muxy",
-      "version": "2.2.1",
+      "version": "2.3.0",
       "permissions": [
         "files:read",
         "files:write",
@@ -331,15 +331,15 @@
         "explorer"
       ],
       "official": true,
-      "downloads": 8,
-      "published_at": "2026-11-28T18:34:28Z",
-      "sha256": "dba2b74cbd8fc5effe0ffa51c701951c40cb1b0d2d8ef26307f9f5caa66b353a",
-      "size": 28112180,
-      "download_url": "https://github.com/muxy-app/extensions/releases/download/files%402.2.1/files-2.2.1.zip",
-      "icon_url": "https://github.com/muxy-app/extensions/releases/download/files%402.2.1/icon.svg",
+      "downloads": 41,
+      "published_at": "2026-11-30T12:33:07Z",
+      "sha256": "42f60d925a1f3522c717fa24c10498ab0e7d4d6b3d285597a20cf1433e76fdd3",
+      "size": 28123684,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/files%402.3.0/files-2.3.0.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/files%402.3.0/icon.svg",
       "screenshot_urls": [
-        "https://github.com/muxy-app/extensions/releases/download/files%402.2.1/screenshot-1.png",
-        "https://github.com/muxy-app/extensions/releases/download/files%402.2.1/screenshot-2.png"
+        "https://github.com/muxy-app/extensions/releases/download/files%402.3.0/screenshot-1.png",
+        "https://github.com/muxy-app/extensions/releases/download/files%402.3.0/screenshot-2.png"
       ]
     },
     {
@@ -408,7 +408,7 @@
         "source-control"
       ],
       "official": true,
-      "downloads": 5,
+      "downloads": 24,
       "published_at": "2026-11-26T20:24:41Z",
       "sha256": "9f1323ed2611dc2afe28b2f66d3ef3c42a78a46d992ac91f252d7cb67b61bdc1",
       "size": 12074452,
@@ -507,7 +507,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 1,
+      "downloads": 2,
       "published_at": "2026-11-26T20:24:49Z",
       "sha256": "bdcd8695711081b61720f5803789d8bfcf6d839e281912e2e0d859722bc803c7",
       "size": 434014,
@@ -635,7 +635,7 @@
         "localization"
       ],
       "official": false,
-      "downloads": 3,
+      "downloads": 8,
       "published_at": "2026-11-26T20:25:05Z",
       "sha256": "e220f60b9e03f54467a3e4444d1adf423c5855c38274fd50f72a5226c98560ef",
       "size": 1106337,
@@ -906,7 +906,7 @@
         "code-review"
       ],
       "official": false,
-      "downloads": 1,
+      "downloads": 2,
       "published_at": "2026-11-26T20:25:37Z",
       "sha256": "f163153716fd9cfbd84f897556f846e4b82c268e305a1e459e19b6cc1e59cd71",
       "size": 2050372,
@@ -1011,7 +1011,7 @@
         "terminal"
       ],
       "official": false,
-      "downloads": 1,
+      "downloads": 2,
       "published_at": "2026-11-26T20:25:49Z",
       "sha256": "52fbbfd64cba1a61807db612f67deb7cc094db6251a8eea14435e7b73092aff1",
       "size": 247521,
@@ -1043,7 +1043,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 1,
+      "downloads": 2,
       "published_at": "2026-11-26T20:25:53Z",
       "sha256": "fa6dadc9e14262cbe14b871367b29956152b84382b968e92417c3961ec357eb6",
       "size": 454464,
