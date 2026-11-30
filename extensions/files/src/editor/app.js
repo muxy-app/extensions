@@ -31,7 +31,7 @@ import { FormatIcon, OpenIcon, RevealIcon, SaveIcon, SettingsIcon, TocIcon } fro
 import * as code_module from "./code/code-editor";
 
 const TOC_PREF_KEY = "files:md-toc";
-// The Preview / Edit mode last chosen for a markdown file; new files open in it.
+// Remember explicit mode choices, including those made before Rich was added.
 const MD_MODE_KEY = "muxy.files.markdown-mode";
 const RELOAD_DEBOUNCE_MS = 100;
 const CLEAN_CHECK_MS = 300;
@@ -142,7 +142,8 @@ export class EditorApp {
     this.savedText = null; // what we believe is on disk
     this.savedSnap = null; // the same, as the view's cheap-to-compare snapshot
     this.baseline = null; // content to restore on "Discard" (open time or last deliberate save)
-    this.mdMode = read_string(MD_MODE_KEY) === "edit" ? "edit" : "preview";
+    const mode = read_string(MD_MODE_KEY);
+    this.mdMode = mode === "edit" || mode === "preview" ? mode : "rich";
     this.svgView = false;
     this.htmlView = false;
   }
@@ -409,18 +410,14 @@ export class EditorApp {
   }
 
   /**
-   * `remember` marks a choice the user made (the Preview / Edit toggle, the
-   * `e` key), which new markdown files then open in. Switching to edit to
-   * search or jump to a line doesn't change it.
+   * Only an explicit choice changes how the next Markdown file opens.
    */
   async setMarkdownMode(mode, position = null, { remember = false } = {}) {
     if (remember) write_string(MD_MODE_KEY, mode);
-    if (this.mdMode === mode && !position) return;
-    if (this.mdMode === mode) return this.child?.gotoPosition?.(position);
-    const value = this.child?.getValue?.() ?? this.savedText ?? "";
     this.mdMode = mode;
+    this.child?.setMode?.(mode, position);
     this.updateTopbar();
-    await this.mountChild({ value, position });
+    this.focusEditor();
   }
 
   async setSourceView(field, view) {
@@ -754,6 +751,12 @@ export class EditorApp {
   onKeyDown(event) {
     const key = event.key.toLowerCase();
     const modified = event.metaKey || event.ctrlKey;
+    if (this.kind === "markdown" && !this.settings && !event.isComposing && modified && !event.shiftKey && key === "\\") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) void this.setMarkdownMode(this.mdMode === "edit" ? "rich" : "edit", null, { remember: true });
+      return;
+    }
     // Use the physical key too: Option+Shift+F produces a symbol on macOS.
     if (
       this.kind === "markdown" && this.mdMode === "edit" && !this.settings && !event.isComposing &&
@@ -832,8 +835,9 @@ export class EditorApp {
     }
     if (this.kind === "markdown") {
       const control = segmented("mdMode", [
-        ["Preview", "preview", () => void this.setMarkdownMode("preview", null, { remember: true })],
+        ["Rich", "rich", () => void this.setMarkdownMode("rich", null, { remember: true })],
         ["Edit", "edit", () => void this.setMarkdownMode("edit", null, { remember: true })],
+        ["Preview", "preview", () => void this.setMarkdownMode("preview", null, { remember: true })],
       ]);
       updaters.push(control.update);
       toc = toolButton("Table of contents", TocIcon, () => {
