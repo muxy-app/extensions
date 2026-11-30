@@ -91,7 +91,7 @@
         "project-management"
       ],
       "official": false,
-      "downloads": 4,
+      "downloads": 5,
       "published_at": "2026-11-26T20:24:00Z",
       "sha256": "d09f489b4dba17436768d43d8ad0ad14806fbb3d4b1e2a63671a17a27c63691b",
       "size": 425624,
@@ -308,7 +308,7 @@
     {
       "name": "files",
       "description": "File explorer for Muxy",
-      "version": "2.3.0",
+      "version": "2.4.0",
       "permissions": [
         "files:read",
         "files:write",
@@ -331,15 +331,15 @@
         "explorer"
       ],
       "official": true,
-      "downloads": 46,
-      "published_at": "2026-11-30T12:33:07Z",
-      "sha256": "42f60d925a1f3522c717fa24c10498ab0e7d4d6b3d285597a20cf1433e76fdd3",
-      "size": 28123684,
-      "download_url": "https://github.com/muxy-app/extensions/releases/download/files%402.3.0/files-2.3.0.zip",
-      "icon_url": "https://github.com/muxy-app/extensions/releases/download/files%402.3.0/icon.svg",
+      "downloads": 52,
+      "published_at": "2026-11-30T16:25:44Z",
+      "sha256": "0c65ac99b45e7fc23c047f2ed99e5a4116d02b7e0eefe14b98800c75d992bd93",
+      "size": 28131757,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/files%402.4.0/files-2.4.0.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/files%402.4.0/icon.svg",
       "screenshot_urls": [
-        "https://github.com/muxy-app/extensions/releases/download/files%402.3.0/screenshot-1.png",
-        "https://github.com/muxy-app/extensions/releases/download/files%402.3.0/screenshot-2.png"
+        "https://github.com/muxy-app/extensions/releases/download/files%402.4.0/screenshot-1.png",
+        "https://github.com/muxy-app/extensions/releases/download/files%402.4.0/screenshot-2.png"
       ]
     },
     {
@@ -408,7 +408,7 @@
         "source-control"
       ],
       "official": true,
-      "downloads": 25,
+      "downloads": 28,
       "published_at": "2026-11-26T20:24:41Z",
       "sha256": "9f1323ed2611dc2afe28b2f66d3ef3c42a78a46d992ac91f252d7cb67b61bdc1",
       "size": 12074452,
