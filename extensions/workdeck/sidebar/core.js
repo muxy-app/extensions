@@ -9,9 +9,9 @@ const PALETTE = [
 /* Persisted in extension storage: UI-only memory. Groups themselves are Muxy workspaces.
  * kinds: projectID -> { kind: "repo" | "submodule", root } recorded when a folder is added through the scan,
  * where root is the folder that was picked (used to draw a folder row above its repositories). */
-let state = { collapsed: {}, kinds: {}, expanded: {}, sizes: {}, showIdle: false, serverTabs: {}, managerTabs: {}, lastWt: {} };
+let state = { collapsed: {}, kinds: {}, expanded: {}, sizes: {}, showIdle: false, serverTabs: {}, managerTabs: {}, lastWt: {}, wsSort: "recent" };
 /* Live data pulled from Muxy. members: workspaceID -> project IDs, read from Muxy's desktop-state.json. */
-let data = { projects: [], branches: {}, worktrees: {}, agents: [], muxyAgents: [], xita: null, xitaChildren: [], agentTitles: {}, focus: null, panes: [], issueRuns: new Map(), paneScreen: new Map(), agentAlias: {}, subHidden: {}, projectTabs: {}, workspaces: [], members: {}, membersOK: false, home: null, servers: [], serverStatus: {}, sidebars: null, query: "" };
+let data = { projects: [], branches: {}, worktrees: {}, agents: [], muxyAgents: [], xita: null, xitaChildren: [], agentTitles: {}, focus: null, panes: [], issueRuns: new Map(), paneScreen: new Map(), agentAlias: {}, subHidden: {}, projectTabs: {}, workspaces: [], members: {}, membersOK: false, focusHistory: [], projectMeta: {}, remoteAgents: [], remoteCache: {}, home: null, servers: [], serverStatus: {}, sidebars: null, query: "" };
 
 const $ = (sel) => document.querySelector(sel);
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -37,9 +37,10 @@ async function save() {
 
 async function loadState() {
   const s = await muxy.storage.get("state");
-  if (s) state = { collapsed: s.collapsed || {}, kinds: s.kinds || {}, expanded: s.expanded || {}, sizes: s.sizes || {}, showIdle: !!s.showIdle, serverTabs: s.serverTabs || {}, managerTabs: s.managerTabs || {}, lastWt: s.lastWt || {} };
+  if (s) state = { collapsed: s.collapsed || {}, kinds: s.kinds || {}, expanded: s.expanded || {}, sizes: s.sizes || {}, showIdle: !!s.showIdle, serverTabs: s.serverTabs || {}, managerTabs: s.managerTabs || {}, lastWt: s.lastWt || {}, wsSort: s.wsSort || "recent" };
   data.agentAlias = (await safe(() => muxy.storage.get("agentAlias"), {})) || {};
   data.subHidden = (await safe(() => muxy.storage.get("subHidden"), {})) || {};
+  data.remoteCache = (await safe(() => muxy.storage.get("remoteAgents"), {})) || {}; // last read of each remote connection's agents
 }
 
 /* Tidies a finished subagent out of the list. Its log stays on disk; only the row goes.
@@ -103,20 +104,25 @@ async function loadProjects() {
   render();
   await Promise.all([refreshWorktrees(), refreshBranches()]);
   render();
+  syncRemoteSoon();
 }
 
 /* Workspace membership is not exposed by the extension API, so it is read (read-only) from Muxy's own
- * state file. Writes always go through projects.attach/detach and workspaces.*. */
+ * state file. Writes always go through projects.attach/detach and workspaces.*.
+ * Before: only workspace membership and $HOME were read; the sidebar always showed Muxy's list order.
+ * Now: window.focus_history (pane ids, oldest first) is extracted in the same call into data.focusHistory.
+ * Why: the owner asked for workspaces sorted by recent activity, and focus history is Muxy's own activity record.
+ * Affects: read-only — one more plutil extraction in the same exec; a missing or unreadable history falls back to []. */
 async function refreshMembers() {
   try {
     const r = await muxy.exec({
-      shell: 'f="$HOME/Library/Application Support/Muxy 2/desktop-state.json"; [ -f "$f" ] || f="$HOME/Library/Application Support/Muxy/desktop-state.json"; plutil -extract workspaces json -o - "$f"; echo; echo "$HOME"',
+      shell: 'f="$HOME/Library/Application Support/Muxy 2/desktop-state.json"; [ -f "$f" ] || f="$HOME/Library/Application Support/Muxy/desktop-state.json"; plutil -extract workspaces json -o - "$f"; echo; plutil -extract window.focus_history json -o - "$f" 2>/dev/null || echo "[]"; echo; echo "$HOME"',
     });
     if (r.exitCode !== 0) throw new Error(r.stderr || `exit ${r.exitCode}`);
-    const out = r.stdout.trimEnd();
-    const cut = out.lastIndexOf("\n");
-    data.home = out.slice(cut + 1).trim() || null; // last line is $HOME, used to find the Home project
-    data.members = Object.fromEntries(JSON.parse(out.slice(0, cut)).map((w) => [w.id, w.projects || []]));
+    const lines = r.stdout.trimEnd().split("\n").filter((l) => l.trim() !== "");
+    data.home = (lines.pop() || "").trim() || null; // last line is $HOME, used to find the Home project
+    try { data.focusHistory = JSON.parse(lines.pop() || "[]"); } catch (e) { data.focusHistory = []; }
+    data.members = Object.fromEntries(JSON.parse(lines.join("\n")).map((w) => [w.id, w.projects || []]));
     data.membersOK = true;
   } catch (e) {
     console.warn("workspace members unreadable: " + String((e && e.message) || e));
@@ -125,11 +131,43 @@ async function refreshMembers() {
   render();
   await refreshWorktrees();
   render();
+  syncRemoteSoon();
 }
 
 /* Registered Muxy worktrees, kept only to know which one is active and to offer "Worktree 전환…". */
 async function refreshWorktrees() {
   const targets = data.projects.filter((p) => p.worktreesEnabled);
+  const entries = await pool(targets, async (p) => [p.id, await safe(() => muxy.worktrees.list(p.id), [])]);
+  data.worktrees = Object.fromEntries(entries);
+  await pruneMissingWorktrees(targets);
+}
+
+/* Drops worktree registrations whose folder no longer exists.
+ * Before: a worktree removed outside Muxy (`git worktree remove` + folder delete) stayed in the sidebar forever —
+ *         Muxy keeps the record, worktrees.refresh() does not prune it, and no refresh re-checked the path.
+ * Now: each worktree refresh probes every secondary worktree with git.currentBranch; when Muxy itself answers
+ *      "Project directory is missing", the record goes through projects.delete and the lists are re-read.
+ * Why: the owner asked for worktrees with a missing path to drop out automatically on reload (workbit KYL-873 ghost).
+ * Affects: secondary worktree rows only — never the project's own folder, never the active worktree, and never on
+ *          any other error (offline server, timeout). One delete attempt per worktree per session, so a denied
+ *          permission prompt is not asked again every 15 seconds. */
+const pruneTried = new Set();
+async function pruneMissingWorktrees(targets) {
+  const suspects = [];
+  for (const p of targets) for (const w of data.worktrees[p.id] || []) {
+    if (!w.isActive && norm(w.path) !== norm(p.path) && !pruneTried.has(w.id)) suspects.push(w);
+  }
+  if (!suspects.length) return;
+  let removed = false;
+  await pool(suspects, async (w) => {
+    try { await muxy.git.currentBranch({ project: w.id }); }
+    catch (e) {
+      if (!/directory is missing/i.test(String((e && e.message) || e))) return;
+      pruneTried.add(w.id);
+      if (await safe(async () => { await muxy.projects.delete(w.id); return true; }, false)) removed = true;
+    }
+  });
+  if (!removed) return;
   const entries = await pool(targets, async (p) => [p.id, await safe(() => muxy.worktrees.list(p.id), [])]);
   data.worktrees = Object.fromEntries(entries);
 }
@@ -140,6 +178,131 @@ async function syncWorktrees() {
   const before = JSON.stringify(data.worktrees);
   await refreshWorktrees();
   if (JSON.stringify(data.worktrees) !== before) { await refreshBranches(); render(); }
+}
+
+/* Cleaning up one secondary worktree from its row's menu ("워크트리 정리…").
+ * Before: a worktree could only be removed outside the sidebar (Muxy's own delete, `git worktree remove`), and its
+ *         branch stayed behind unless the branch cleanup tab found it.
+ * Now: the row's menu checks the worktree and its branch, then asks. Uncommitted changes (tracked or untracked, not
+ *      ignored) stop it. Otherwise the dialog says whether the branch already landed in the default branch — all its
+ *      commits are there, the same changes are there (rebase), or a merged PR's head is exactly the branch tip
+ *      (squash) — or how many commits would be lost and whether they were pushed, and offers "worktree and branch"
+ *      or "worktree only". The branch is deleted only if it still points at the checked commit, and never for
+ *      protected names (main, develop, release/…). Muxy leaves the worktree first when it is showing it; the
+ *      worktree's terminal tabs are closed once its folder is actually gone, and the lists are read again afterwards.
+ * Why: the owner wanted a cleanup on each worktree's right-click that really removes it and refreshes the list, asked
+ *      to choose about the branch every time with its merge state shown, and to refuse when there are uncommitted
+ *      changes.
+ * Affects: secondary worktrees only (the project's own folder is not offered). Refused while an agent is working in
+ *          the worktree, and for a remote project that is not the selected one (the git commands run on the server of
+ *          the selected project). Runs through commands:exec, like the branch cleanup tab; no git:write permission. */
+const PROTECTED_BRANCH = /^(main|master|develop|dev|staging|production|prod|release\/.*|hotfix\/.*)$/;
+const WT_INSPECT = `cd "$WD_REPO" 2>/dev/null && cd "$(git rev-parse --show-toplevel)" || exit 2
+GIT_TERMINAL_PROMPT=0 git fetch --quiet origin 2>/dev/null || echo "##FETCHFAIL"
+if [ -d "$WD_WT" ]; then
+  echo "##DIRTY $(git -C "$WD_WT" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+  git -C "$WD_WT" status --porcelain 2>/dev/null | head -5 | sed 's/^/##FILE /'
+fi
+BASE=$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)
+if [ -z "$BASE" ]; then for c in origin/main origin/master main master; do if git rev-parse --verify --quiet "$c^{commit}" >/dev/null; then BASE=$c; break; fi; done; fi
+echo "##BASE $BASE"
+if [ -n "$WD_BRANCH" ] && git rev-parse --verify -q "refs/heads/$WD_BRANCH" >/dev/null; then
+  echo "##TIP $(git rev-parse "refs/heads/$WD_BRANCH")"
+  if [ -n "$BASE" ]; then
+    echo "##AHEAD $(git rev-list --count "$BASE..refs/heads/$WD_BRANCH")"
+    echo "##UNIQUE $(git cherry "$BASE" "refs/heads/$WD_BRANCH" | grep -c '^+')"
+  fi
+  if git rev-parse --verify -q "refs/remotes/origin/$WD_BRANCH" >/dev/null; then echo "##REMOTE $(git rev-list --count "refs/remotes/origin/$WD_BRANCH..refs/heads/$WD_BRANCH")"; fi
+  gh pr list --state merged --head "$WD_BRANCH" --limit 5 --json number,headRefOid --jq '.[] | "##PR \\(.number) \\(.headRefOid)"' 2>/dev/null || true
+fi`;
+const WT_REMOVE = `cd "$WD_REPO" 2>/dev/null && cd "$(git rev-parse --show-toplevel)" || exit 2
+if [ -d "$WD_WT" ]; then
+  [ -z "$(git -C "$WD_WT" status --porcelain 2>/dev/null)" ] || { echo "The worktree has uncommitted changes now; nothing was removed." >&2; exit 3; }
+  git worktree remove "$WD_WT" >&2 || exit 4
+fi
+git worktree prune
+if [ "$WD_DELBR" = 1 ]; then
+  [ "$(git rev-parse -q --verify "refs/heads/$WD_BRANCH")" = "$WD_TIP" ] || { echo "The branch $WD_BRANCH moved since the check; the worktree was removed and the branch kept." >&2; exit 5; }
+  git branch -D -- "$WD_BRANCH" >&2 || exit 6
+fi
+echo ok`;
+
+async function inspectWorktree(p, w) {
+  const r = await muxy.exec({ shell: WT_INSPECT, env: { WD_REPO: p.path, WD_WT: w.path, WD_BRANCH: w.branch || "" }, timeoutMs: 60000 });
+  if (r.exitCode !== 0) throw new Error((r.stderr || r.stdout || `exit ${r.exitCode}`).trim().slice(0, 400));
+  const info = { dirty: 0, files: [], base: "", tip: "", ahead: null, unique: null, remoteAhead: null, prs: [], fetchFailed: false };
+  for (const line of r.stdout.split("\n")) {
+    const tag = line.split(" ", 1)[0], v = line.slice(tag.length + 1);
+    if (tag === "##DIRTY") info.dirty = Number(v) || 0;
+    else if (tag === "##FILE") info.files.push(v);
+    else if (tag === "##BASE") info.base = v.trim();
+    else if (tag === "##TIP") info.tip = v.trim();
+    else if (tag === "##AHEAD") info.ahead = Number(v);
+    else if (tag === "##UNIQUE") info.unique = Number(v);
+    else if (tag === "##REMOTE") info.remoteAhead = Number(v);
+    else if (tag === "##PR") { const [n, oid] = v.trim().split(" "); info.prs.push({ n, oid }); }
+    else if (tag === "##FETCHFAIL") info.fetchFailed = true;
+  }
+  const pr = info.prs.find((x) => x.oid === info.tip);
+  // null: nothing to compare (no branch, or no default branch found); false: commits would be lost
+  info.merged = !info.tip || !info.base ? null : info.ahead === 0 ? "ancestor" : info.unique === 0 ? "cherry" : pr ? { pr: pr.n } : false;
+  return info;
+}
+
+/* What the dialog says about the branch. */
+function branchStateText(branch, info) {
+  const base = info.base.replace(/^origin\//, "");
+  const lines = [];
+  if (!info.tip) lines.push(tr("브랜치가 없는 워크트리예요 (detached)."));
+  else if (info.merged === null) lines.push(tr("기본 브랜치를 찾지 못해 {0}이(가) 반영됐는지 확인하지 못했어요.", branch));
+  else if (info.merged === "ancestor") lines.push(tr("브랜치 {0}의 커밋은 모두 {1}에 반영돼 있어요.", branch, base));
+  else if (info.merged === "cherry") lines.push(tr("브랜치 {0}의 변경은 모두 {1}에 들어가 있어요 (rebase 병합).", branch, base));
+  else if (info.merged.pr) lines.push(tr("브랜치 {0}은(는) PR #{1}로 {2}에 병합됐어요 (squash).", branch, info.merged.pr, base));
+  else {
+    lines.push(tr("⚠ 브랜치 {0}에 {1}에 없는 커밋이 {2}개 있어요. 브랜치까지 지우면 이 커밋을 잃어요.", branch, base, info.unique != null ? info.unique : info.ahead));
+    lines.push(info.remoteAhead == null ? tr("원격(origin)에 올라간 적 없는 브랜치예요.") : info.remoteAhead === 0 ? tr("원격(origin)에는 같은 커밋까지 올라가 있어요.") : tr("원격(origin)에 안 올린 커밋이 {0}개 있어요.", info.remoteAhead));
+  }
+  if (info.fetchFailed) lines.push(tr("원격을 가져오지 못해 로컬 기준으로 확인했어요."));
+  return lines;
+}
+
+async function cleanupWorktree(p, w) {
+  if (isRemote(p) && !isCurrent(p)) throw new Error(tr("원격 프로젝트의 워크트리는 그 프로젝트를 선택한 상태에서 정리할 수 있어요"));
+  if ((data.agents || []).some((a) => a.worktreeID === w.id && a.status === "working")) {
+    await muxy.dialog.alert({ title: tr("워크트리를 정리할 수 없어요"), message: tr("이 워크트리에서 에이전트가 작업 중이에요. 끝난 뒤에 정리해 주세요.") });
+    return;
+  }
+  const info = await inspectWorktree(p, w);
+  if (info.dirty) {
+    await muxy.dialog.alert({ title: tr("워크트리를 정리할 수 없어요"), message: [tr("커밋하지 않은 변경이 {0}개 있어요. 커밋하거나 되돌린 뒤 정리해 주세요.", info.dirty), "", ...info.files, info.dirty > info.files.length ? "…" : null, "", w.path].filter((x) => x !== null).join("\n") });
+    return;
+  }
+  const branch = w.branch || "";
+  const canDelBranch = !!info.tip && !PROTECTED_BRANCH.test(branch);
+  const tabs = [...new Set((data.panes || []).filter((x) => x.worktreeID === w.id).map((x) => x.tabID))];
+  const both = info.merged === false ? tr("워크트리와 브랜치 삭제 (커밋 잃음)") : tr("워크트리와 브랜치 삭제");
+  const only = tr("워크트리만 삭제"), cancel = tr("취소");
+  const pick = await muxy.dialog.confirm({
+    title: tr("워크트리 {0} 정리", branch || w.name),
+    message: [w.path, "", ...branchStateText(branch, info),
+      !canDelBranch && info.tip ? tr("{0}은(는) 보호된 브랜치라 지우지 않아요.", branch) : null,
+      tabs.length ? tr("이 워크트리의 탭 {0}개도 닫혀요.", tabs.length) : null].filter((x) => x !== null).join("\n"),
+    buttons: canDelBranch ? [both, only, cancel] : [only, cancel],
+    default: cancel, cancel, style: info.merged === false ? "warning" : "informational",
+  });
+  if (pick !== both && pick !== only) return;
+  if (w.isActive) {
+    const primary = (data.worktrees[p.id] || []).find((x) => norm(x.path) === norm(p.path));
+    if (primary) await muxy.worktrees.switchTo(primary.id, p.id);
+  }
+  const r = await muxy.exec({ shell: WT_REMOVE, env: { WD_REPO: p.path, WD_WT: w.path, WD_BRANCH: branch, WD_TIP: info.tip, WD_DELBR: pick === both ? "1" : "" }, timeoutMs: 60000 });
+  // the tabs go only once the folder is gone (0: removed; 5: removed, branch kept because it moved)
+  if (r.exitCode === 0 || r.exitCode === 5) for (const id of tabs) await safe(() => muxy.tabs.close(id), undefined, true);
+  await safe(() => muxy.worktrees.refresh(p.id), undefined, true);
+  await syncWorktrees();
+  await refreshTabs();
+  render();
+  if (r.exitCode !== 0) throw new Error((r.stderr || r.stdout || `exit ${r.exitCode}`).trim().slice(0, 400));
 }
 
 /* Switching project/worktree only changes which entry is active, so refresh just the projects involved
@@ -171,10 +334,23 @@ const isCurrent = (p) => p.isActive || (data.worktrees[p.id] || []).some((w) => 
 /* Open = its tab list is visible. Clicking a project row only toggles this; the current project starts open. */
 const isOpen = (p) => state.expanded[p.id] ?? isCurrent(p);
 
-/* The user's Home project is pinned above every group. */
+/* Which server a project belongs to, and whether it is that server's Home. Muxy creates a Home project on every
+ * server it connects to, so a remote one can have the very same folder path as this Mac's Home. */
+const serverOf = (p) => ((data.projectMeta || {})[p.id] || {}).server;
+const serverOfProject = (p) => (data.servers || []).find((s) => s.id === serverOf(p));
+const isRemote = (p) => !!serverOfProject(p);
+const isHomeProject = (p) => !!((data.projectMeta || {})[p.id] || {}).home;
+
+/* The user's Home project is pinned above every group.
+ * Before: any project whose folder is $HOME was taken for Home, so the Home project of a remote server run by an
+ *         account with the same user name was pinned up there too and lost its "그룹 이동" menu.
+ * Now: only a local project can be Home; a remote server's Home is an ordinary row.
+ * Why: the owner's remote server projects (same /Users/<name> path) showed up as a second Home at the top.
+ * Affects: the pinned Home slot and the menus of remote Home projects only. */
 function isHome(p) {
+  if (isRemote(p)) return false;
   if (data.home) return norm(p.path) === norm(data.home);
-  const homes = data.projects.filter((x) => x.name === "Home");
+  const homes = data.projects.filter((x) => x.name === "Home" && !isRemote(x));
   return homes.length > 0 && homes[0].id === p.id;
 }
 
@@ -191,6 +367,7 @@ async function refreshBranches() {
  * Affects: the Agents section's row labels and which XITA row is marked as focused. */
 async function refreshAgents() {
   data.muxyAgents = await safe(() => muxy.agents.list(), []);
+  rememberRemoteMuxy();
   await attachIssueRuns();
   await refreshFocus();
   mergeAgents();
@@ -240,8 +417,11 @@ async function attachIssueRuns() {
  *      of a prompt, or a slash command typed last.
  * Affects: row labels in the Agents section. The agent's own title stays in the row's hover tooltip. */
 function mergeAgents() {
-  const xita = xitaAsAgents(data.xita, data.projects, data.worktrees, data.panes || [], data.paneScreen);
-  data.agents = [...(data.muxyAgents || []), ...xita];
+  // local XITA only: a remote server often has the very same folder paths, and its agents come from its own cache
+  const xita = xitaAsAgents(data.xita, data.projects.filter((x) => !isRemote(x)), data.worktrees, data.panes || [], data.paneScreen);
+  const muxyLocal = (data.muxyAgents || []).filter((a) => { const p = data.projects.find((x) => x.id === a.projectID); return !(p && serverOfProject(p)); });
+  data.remoteAgents = cachedRemoteAgents();
+  data.agents = [...muxyLocal, ...(data.remoteAgents || []), ...xita];
   // subagents have no process or pane of their own: hang them under their parent's row
   const kids = data.xitaChildren || [];
   if (kids.length) {
@@ -262,6 +442,7 @@ function mergeAgents() {
   for (const a of data.agents) {
     const alias = data.agentAlias[a.sub ? "sub:" + a.childID : a.sess || a.paneID];
     if (alias) { data.agentTitles[a.paneID] = alias; continue; }
+    if (a.remote) { data.agentTitles[a.paneID] = a.title || "agent"; continue; } // a cached remote row carries its own title
     if (a.sub) { data.agentTitles[a.paneID] = a.title || tr("하위 작업"); continue; }
     const run = a.issueRun || (data.issueRuns || new Map()).get(tabOf.get(a.paneID));
     const issue = run ? [run.num, run.title] : [a.issueNum, a.issueTitle];
@@ -311,17 +492,47 @@ async function relayIssueOutboxes() {
   if (posted) { await attachIssueRuns(); render(); }
 }
 
-/* XITA does not emit Muxy events, so this runs on a timer (see main.js). Silent when the scan is not allowed yet. */
+/* One tick of the XITA scan; XITA emits no Muxy events, so it runs on a timer (see main.js). Silent until the scan is allowed.
+ * Before: one scan per tick, wherever `muxy.exec` runs — the server of the project Muxy is showing. With a remote
+ *         server selected that read the remote server instead of this Mac, so the Agents section flipped between the
+ *         local agents and one remote server's agents and never showed both.
+ * Now: this Mac is always read (pinned to the local server while a remote one is selected). The remote connection
+ *      being viewed is read through a connection that already exists — Muxy's own while one of its projects is
+ *      selected (that is where `scanXita()` lands), or one short `muxy --host` run while its terminal tab is the
+ *      active tab, at most every 30 seconds; the result is cached (see the remote agents block above).
+ * Why: the owner wants local and remote agents in the section together, without background polling.
+ * Affects: the Agents section. A failed read keeps the previous data. */
+let xitaBusy = false;
 async function refreshXita() {
   relayIssueOutboxes();
-  const found = await safe(() => scanXita(), null, true);
-  if (found === null) return;
-  const kids = await safe(() => scanXitaChildren(), [], true);
-  const key = JSON.stringify(found) + "|" + JSON.stringify(kids);
-  if (key === data.xitaKey) return;
-  data.xitaKey = key; data.xita = found; data.xitaChildren = kids;
-  mergeAgents(); render();
-  pairXitaByScreen();
+  if (xitaBusy) return;
+  xitaBusy = true;
+  try {
+    const viewed = viewedServer();
+    const native = viewed && viewed.how === "native" ? viewed.server : null;
+    const localProject = data.projects.find((p) => !isRemote(p));
+    // scanXita() lands on the server Muxy is showing: that is the remote read while a remote server is selected
+    const [ctx, local] = await Promise.all([
+      safe(() => scanXita(), null, true),
+      native ? safe(() => scanXitaOn(null, localProject && localProject.id), null, true) : Promise.resolve(undefined),
+    ]);
+    if (native && ctx) rememberXita(native, ctx, Date.now());
+    else if (viewed && viewed.how === "tui" && Date.now() - cacheOf(viewed.server).at >= 30000) {
+      // the terminal connection tab: its own ssh is busy in the terminal, so one short separate run, at most every 30 s
+      const scan = await safe(() => scanXitaOn(viewed.server, remoteExecProject(viewed.server)), null, true);
+      if (scan) rememberXita(viewed.server, scan, Date.now());
+    }
+    const found = native ? local : ctx;
+    if (!found) return;
+    const kids = await safe(() => scanXitaChildren(), [], true);
+    const key = JSON.stringify(found) + "|" + JSON.stringify(kids);
+    if (key === data.xitaKey) return;
+    data.xitaKey = key; data.xita = found; data.xitaChildren = kids;
+    mergeAgents(); render();
+    pairXitaByScreen();
+  } finally {
+    xitaBusy = false;
+  }
 }
 
 /* The terminal pane Muxy has focused right now (id and folder); the agent list marks the agent that lives in it. */
@@ -353,17 +564,150 @@ async function refreshSidebars() {
 }
 
 /* Remote servers are listed in Muxy's settings; `muxy config get servers --json` reads them. */
+/* Configured remote servers, listed in Muxy's settings; `muxy config get servers --json` reads them.
+ * Before: read once at start-up and on "서버 목록 다시 읽기". A failed read (Muxy busy just after an extension reload
+ *         answered "no response" / "servers: is not a setting") left data.servers empty for the whole session, which
+ *         silently removed every remote feature: the connection groups, the cached remote agents, the Remote section.
+ * Now: a failed read is retried with backoff (5 s, doubling, at most 60 s apart) until it succeeds.
+ * Why: the owner saw the remote agents vanish right after a reload.
+ * Affects: data.servers only; nothing else reads the server list. */
+let serversFailures = 0;
 async function refreshServers() {
   try {
     const r = await muxyCLI(["config", "get", "servers", "--json"], { timeoutMs: 15000 });
     if (r.exitCode !== 0) throw new Error(r.stderr || `exit ${r.exitCode}`);
     data.servers = JSON.parse(r.stdout || "[]");
+    serversFailures = 0;
   } catch (e) {
     console.warn("remote servers unreadable: " + String((e && e.message) || e));
     data.servers = [];
+    schedule("servers", refreshServers, Math.min(60000, 5000 * 2 ** serversFailures++));
+    return;
   }
   render();
+  await syncRemote();
 }
+
+/* Agents of the remote connections.
+ * Before: a 30-second poll ran `activity list` over SSH on every configured server. It opened a connection to each
+ *         machine all the time, and it only ever saw agents Muxy itself knows (Claude, Codex, …) — never XITA.
+ * Now: nothing polls. The last read of each connection is cached here (extension storage "remoteAgents", so the
+ *      groups survive a reload) and stays on screen with its age. It is refreshed only while that connection is being
+ *      viewed (see viewedServer), through a connection that already exists: Muxy's own while one of its projects is
+ *      selected, or one short `muxy --host` run while its terminal connection tab is the active tab. The group header's
+ *      menu can force one read.
+ * Why: the owner wants local and remote agents in one section, and no background connecting to every server.
+ * Affects: the Agents section and the blink marks on remote project rows. Rows of a connection that is not being
+ *          viewed may be out of date; the header shows when they were read. */
+const cacheOf = (s) => (data.remoteCache[s.id] = data.remoteCache[s.id] || { at: 0, xita: [], muxy: [] });
+const saveRemoteCache = () => safe(() => muxy.storage.set("remoteAgents", data.remoteCache), undefined, true);
+function cachedRemoteAgents() {
+  const out = [];
+  for (const s of data.servers) {
+    const c = data.remoteCache[s.id];
+    if (!c) continue;
+    for (const kind of ["muxy", "xita"]) for (const r of c[kind] || []) out.push({ ...r, remote: true, server: s });
+  }
+  return out;
+}
+/* The connection Muxy is showing right now, and how. "native": the current project is one of its projects, so Muxy
+ * holds the connection and `muxy.exec` runs there. "tui": its terminal connection tab is the active tab; that tab has
+ * its own ssh, and `muxy.exec` still runs on this Mac. */
+function viewedServer() {
+  const cur = data.projects.find(isCurrent);
+  const native = cur ? serverOfProject(cur) : null;
+  if (native) return { server: native, how: "native" };
+  for (const s of data.servers) {
+    const id = state.serverTabs[s.id];
+    if (id && (data.projectTabs[cur && cur.id] || []).some((t) => t.id === id && t.isActive)) return { server: s, how: "tui" };
+  }
+  return null;
+}
+const remoteExecProject = (s) => { const p = data.projects.find((x) => serverOfProject(x) === s); return p ? p.id : null; };
+
+/* One read of a connection's XITA agents becomes its cached rows. */
+function rememberXita(s, scan, now) {
+  const rows = xitaAsAgents(scan, data.projects.filter((x) => serverOfProject(x) === s), {}, [], null)
+    .map((r) => ({ ...r, paneID: "srv:" + s.id + ":" + r.paneID, remote: true, serverId: s.id, title: r.title || "XITA · " + base(r.cwd) }));
+  const c = cacheOf(s);
+  const changed = JSON.stringify(c.xita) !== JSON.stringify(rows);
+  const due = now - (c.at || 0) >= 30000; // the age label works in minutes, so the timestamp need not be written every tick
+  c.at = now;
+  if (!changed && !due) return;
+  c.xita = rows;
+  saveRemoteCache();
+  if (changed) { mergeAgents(); render(); }
+}
+/* The agents Muxy itself knows on the connection it is showing (from muxy.agents.list), kept with that connection's
+ * cache so they stay listed after the selection moves back to this Mac. */
+function rememberRemoteMuxy() {
+  const viewed = viewedServer();
+  if (!viewed || viewed.how !== "native") return;
+  const s = viewed.server;
+  const rows = data.muxyAgents
+    .map((a) => ({ a, p: data.projects.find((x) => x.id === a.projectID) }))
+    .filter(({ p }) => p && serverOfProject(p) === s)
+    .map(({ a, p }) => ({ paneID: "srv:" + s.id + ":" + a.paneID, providerID: a.providerID, status: a.status, projectID: a.projectID, remote: true, serverId: s.id, title: `${(AGENT_BRAND[a.providerID] || [])[2] || a.providerID || "agent"} · ${p.name}` }));
+  const c = cacheOf(s);
+  if (JSON.stringify(c.muxy) === JSON.stringify(rows)) return;
+  c.muxy = rows;
+  saveRemoteCache();
+}
+/* One forced read of a connection's XITA agents (the group header's menu): the only case that opens an ssh
+ * connection without the connection being viewed. */
+async function rescanRemoteServer(s) {
+  if (!remoteExecProject(s)) throw new Error(tr("이 서버의 프로젝트를 아직 읽지 못했어요 · 잠시 뒤 다시 시도해 주세요"));
+  const scan = await scanXitaOn(s, remoteExecProject(s));
+  if (!scan) throw new Error(tr("원격 서버의 에이전트를 읽지 못했어요"));
+  rememberXita(s, scan, Date.now());
+}
+
+/* Which server each project belongs to is not in the extension API (ProjectInfo has no server field), so it is read
+ * (read-only) from Muxy's own state file like the workspace membership above: id, server_id and the home flag of every
+ * project. The command text never changes, so Muxy asks for approval once. */
+const PROJECT_META_SHELL = `f="$HOME/Library/Application Support/Muxy 2/desktop-state.json"; [ -f "$f" ] || f="$HOME/Library/Application Support/Muxy/desktop-state.json"; /usr/bin/python3 -c 'import json, sys
+for p in json.load(open(sys.argv[1])).get("projects", []):
+    if p.get("parent_id"):
+        continue
+    print(p.get("id", ""), p.get("server_id") or "-", "1" if p.get("home") else "0", sep=chr(9))' "$f"`;
+let remoteBusy = false;
+let remoteMetaKey = null;
+let remoteMetaFailAt = 0;
+
+/* Reads the project → server map when the project list changed.
+ * Before: every project was treated as local. The projects of a remote server were drawn in 미분류 next to the local
+ *         ones, and a remote Home whose folder path equals this Mac's was pinned on top as a second Home.
+ * Now: each project knows its server, so the sidebar draws them under their connection (remoteGroups in view.js) and
+ *      only a local project can be Home. Nothing is changed in Muxy: it refuses to attach an SSH project to a
+ *      workspace ("home and SSH workspace projects cannot be attached to a workspace"), so the group is visual only.
+ * Why: the owner asked for remote projects to be grouped under their connection name automatically.
+ * Affects: how and where remote projects are drawn; local projects and Muxy workspaces are untouched.
+ *          A refused or failed read is not retried for five minutes, so nobody is asked on every focus change. */
+async function syncRemote() {
+  if (remoteBusy) return;
+  remoteBusy = true;
+  let redraw = false;
+  try {
+    const key = data.projects.map((p) => p.id).join(",");
+    if (key !== remoteMetaKey && Date.now() - remoteMetaFailAt >= 300000) {
+      const r = await safe(() => muxy.exec({ shell: PROJECT_META_SHELL, timeoutMs: 15000 }), null, true);
+      if (!r || r.exitCode !== 0) { remoteMetaFailAt = Date.now(); return; }
+      const meta = {};
+      for (const line of String(r.stdout || "").split("\n")) {
+        const cols = line.trim().split("\t");
+        if (cols.length >= 3 && cols[0]) meta[cols[0]] = { server: cols[1] !== "-" ? cols[1] : null, home: cols[2] === "1" };
+      }
+      remoteMetaKey = key;
+      if (JSON.stringify(meta) !== JSON.stringify(data.projectMeta)) { data.projectMeta = meta; redraw = true; }
+    }
+  } finally {
+    remoteBusy = false;
+  }
+  if (redraw) render();
+}
+
+/* The same read started in the background, where a pending approval must not hold up the list: nothing is awaited. */
+const syncRemoteSoon = () => syncRemote().catch((e) => console.warn("remote projects not synced: " + String((e && e.message) || e)));
 
 /* Remote connections. Everything here opens an SSH connection, so it only runs on a user action. */
 async function remoteCLI(s, args, timeoutMs = 25000) {
@@ -384,9 +728,16 @@ async function checkServer(s) {
  * would: a local terminal tab running the muxy terminal UI against that server. Without a folder that is the
  * server's UI itself; with a folder it also starts a NEW terminal there (so only an explicit ＋ passes one). */
 const shellQuote = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
+/* Before: the connection tab was titled after the program that runs in it ("muxy").
+ * Now: the connection tab carries the connection's name (TabRequest has no title field, so it is renamed right after
+ *      it opens; the rename is cosmetic, so a failure leaves the tab as it is).
+ * Why: the owner could not tell connections apart by their tab titles.
+ * Affects: the tab opened for a connection without a project folder; terminals opened in a server project keep theirs. */
 async function openServerTerminal(s, folder) {
   const cmd = [MUXY_BINS[0], "--host", s.ssh, ...(folder ? [folder] : [])].map(shellQuote).join(" ");
-  return muxy.tabs.open({ kind: "terminal", command: cmd });
+  const id = await muxy.tabs.open({ kind: "terminal", command: cmd });
+  if (!folder) await safe(() => muxy.tabs.rename(id, s.name), undefined, true);
+  return id;
 }
 
 /* A tab by id, searched in the current project first (where it was opened), then in the others. */
@@ -504,6 +855,18 @@ function layoutRows(members) {
 function projectsIn(wsID) {
   const ids = new Set(data.members[wsID] || []);
   return data.projects.filter((p) => ids.has(p.id) && !isHome(p));
+}
+
+/* Recent-activity score of a group (a workspace or a remote connection's projects): the newest position in Muxy's
+ * focus history (oldest first) among the panes of its member projects; -1 when none of them appears in the history. */
+function groupActivity(members) {
+  const ids = new Set(members.map((p) => p.id));
+  let best = -1;
+  (data.focusHistory || []).forEach((paneID, i) => {
+    const pane = data.panes.find((x) => x.id === paneID);
+    if (pane && ids.has(pane.projectID)) best = i;
+  });
+  return best;
 }
 
 /* Moves a project into a workspace (UNGROUPED = none). With refID it is also placed before/after that

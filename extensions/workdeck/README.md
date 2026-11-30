@@ -95,7 +95,7 @@ Remove a worktree you no longer need with `git worktree remove <folder>`.
 | `panes:read` | which terminal is focused (highlights its agent), whether an issue's agent tab is still open, and the session id printed in a XITA status line — that is how a row is matched to its terminal |
 | `panes:write` | end an agent's terminal from the row's menu, after a confirmation, to clean up leftover sessions |
 | `commands:exec` | run `gh`, `git` (including `git worktree add` for issue runs), `muxy`, `kakao-linear` and the Linear API call |
-| `commands:read` / `commands:run` | start Muxy's *Open Project…* and *New Worktree* commands |
+| `commands:run` | start Muxy's *Open Project…* and *New Worktree* commands |
 | `ui:write` | open Settings from the sidebar footer and remote menu |
 | `panels:write` | the *New issue* modal and the sidebar-switcher popover |
 | `storage:read` / `storage:write` | remember collapsed groups, section sizes, agents, Linear project matches, last choices |
