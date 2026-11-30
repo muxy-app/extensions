@@ -95,7 +95,9 @@ Select text for bold, italic, strikethrough, inline code, or a link. Click a
 task checkbox to update its Markdown. Tables and Mermaid diagrams render in
 place. Click a table cell to edit it: Tab and Shift+Tab move between cells,
 Tab in the last cell adds a row, Return or the arrow keys move between rows,
-and Escape leaves the table. Hover a table or diagram and click **Source** to
+and Escape leaves the table. Drag a column's right edge to resize it; Files
+remembers the widths for that table on this computer, and double-clicking an edge
+fits the columns to their text again. Hover a table or diagram and click **Source** to
 edit its Markdown. Other fenced code, frontmatter, and HTML stay editable as text. The writing controls are inspired by
 [Tolaria’s rich editor](https://tolaria.md/guides/use-rich-editor).
 

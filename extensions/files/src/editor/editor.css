@@ -271,7 +271,31 @@
 .md-rich .rich-table { width: fit-content; max-width: 100%; }
 /* Above the table, over the blank line before it, so no cell is covered. */
 .md-rich .rich-table .rich-block-source { top: auto; bottom: 100%; right: 0; }
-.md-rich .rich-table [data-col] { min-width: 2em; cursor: text; }
+/* Fit the column and wrap long text, instead of one line that scrolls. */
+.md-rich .rich-table .rich-block-body table { display: table; width: auto; max-width: none; overflow: visible; }
+.md-rich .rich-table .rich-block-body { max-width: 100%; overflow-x: auto; }
+.md-rich .rich-table [data-col] { box-sizing: border-box; min-width: 2em; overflow-wrap: anywhere; cursor: text; }
+.md-rich .rich-col-handles { position: absolute; inset: 0; pointer-events: none; }
+.md-rich .rich-col-handle {
+  position: absolute;
+  width: 9px;
+  margin-left: -4px;
+  pointer-events: auto;
+  cursor: col-resize;
+  touch-action: none;
+}
+.md-rich .rich-col-handle[hidden] { display: none; }
+.md-rich .rich-col-handle::after {
+  content: "";
+  position: absolute;
+  inset: 0 3px;
+  border-radius: 2px;
+  background: var(--muxy-accent);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.md-rich .rich-col-handle:hover::after, .md-rich .rich-col-handle.active::after { opacity: 1; }
+.md-rich .rich-resizing, .md-rich .rich-resizing * { cursor: col-resize !important; user-select: none; }
 .md-rich .rich-table [data-col]:focus { outline: 2px solid var(--muxy-accent); outline-offset: -2px; }
 .md-rich .rich-table code {
   border-radius: var(--radius-chip);
