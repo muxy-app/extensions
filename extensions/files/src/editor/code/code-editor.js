@@ -289,7 +289,7 @@ export class CodeEditor {
     ];
 
     if (this.presentation) {
-      return [...extensions, this.presentation(config), keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap])];
+      return [...extensions, this.presentation(config, isDark), keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap])];
     }
 
     extensions.push(

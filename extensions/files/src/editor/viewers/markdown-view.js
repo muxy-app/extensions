@@ -1,4 +1,4 @@
-import { escape_html, h } from "@/shared/dom";
+import { h } from "@/shared/dom";
 import { resolve_rel } from "@/shared/paths";
 import { open_url } from "@/shared/actions";
 import { open_file } from "@/shared/editors";
@@ -10,25 +10,16 @@ import { toggle_task_in_source } from "./markdown-tasks";
 import { image_source } from "./markdown-images";
 import {
   collect_html_block,
-  decode_entities,
-  extract_inline_html,
   find_open_element,
   html_block_start,
   leading_closes,
-  restore_inline_html,
-  safe_href,
   sanitize_html_block,
   unclosed_containers,
 } from "./markdown-html";
 import { read_image_data_url } from "./image-data";
+import { html, inline_html } from "./markdown-inline";
+import { is_table_separator, render_table } from "./markdown-table";
 import { is_image, is_svg } from "../kinds";
-
-/** An element whose content is trusted, already-escaped inline HTML. */
-function html(tag, markup) {
-  const node = document.createElement(tag);
-  node.innerHTML = markup;
-  return node;
-}
 
 async function is_internal_file(path) {
   try {
@@ -75,25 +66,6 @@ function make_slugger() {
   };
 }
 
-function inline_html(text) {
-  return text
-    .split(/(`[^`]*`)/g)
-    .map((part) => {
-      if (part.startsWith("`") && part.endsWith("`")) return `<code>${escape_html(part.slice(1, -1))}</code>`;
-      const { text: rest, markup } = extract_inline_html(part);
-      let html = escape_html(rest);
-      html = html.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;[^&]*&quot;)?\)/g, (_, label, href) => {
-        const safe = escape_html(safe_href(decode_entities(href)));
-        return `<a href="${safe}">${label}</a>`;
-      });
-      html = html.replace(/~~([^~]+)~~/g, "<del>$1</del>");
-      html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-      html = html.replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
-      return restore_inline_html(html, markup);
-    })
-    .join("");
-}
-
 function is_blank(line) {
   return line.trim() === "";
 }
@@ -101,29 +73,6 @@ function is_blank(line) {
 // A list item marker: indent, bullet or number, the gap after it, and the text.
 const LIST_RE = /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(.+)$/;
 const HR_RE = /^([-*_])(\s*\1){2,}$/;
-
-function is_table_separator(line) {
-  return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
-}
-
-function split_table_row(line) {
-  return line
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split("|")
-    .map((cell) => cell.trim());
-}
-
-function table_alignments(line) {
-  return split_table_row(line).map((cell) => {
-    const left = cell.startsWith(":");
-    const right = cell.endsWith(":");
-    if (left && right) return "center";
-    if (right) return "right";
-    return left ? "left" : null;
-  });
-}
 
 function starts_block(line, next = "") {
   return (
@@ -372,31 +321,10 @@ function render_markdown(parent, source, isDark, ctx) {
     }
 
     if (line.includes("|") && is_table_separator(lines[index + 1] ?? "")) {
-      const headers = split_table_row(line);
-      const aligns = table_alignments(lines[index + 1]);
-      const cell = (tag, markup, i) => {
-        const node = html(tag, inline_html(markup));
-        if (aligns[i]) node.style.textAlign = aligns[i];
-        return node;
-      };
+      const start = index;
       index += 2;
-      const rows = [];
-      while (index < lines.length && lines[index].includes("|") && !is_blank(lines[index])) {
-        rows.push(split_table_row(lines[index]));
-        index += 1;
-      }
-      parent.appendChild(
-        h(
-          "table",
-          {},
-          h("thead", {}, h("tr", {}, headers.map((text, i) => cell("th", text, i)))),
-          h(
-            "tbody",
-            {},
-            rows.map((row) => h("tr", {}, headers.map((_, i) => cell("td", row[i] ?? "", i)))),
-          ),
-        ),
-      );
+      while (index < lines.length && lines[index].includes("|") && !is_blank(lines[index])) index += 1;
+      parent.appendChild(render_table(lines.slice(start, index)));
       continue;
     }
 

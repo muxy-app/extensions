@@ -243,6 +243,44 @@
 .md-rich .rich-task { width: 1em; height: 1em; accent-color: var(--muxy-accent); vertical-align: -0.09em; cursor: pointer; }
 .md-rich .rich-divider { display: inline-block; width: 100%; border-top: 1px solid var(--muxy-border); vertical-align: middle; }
 .md-rich .rich-hint { pointer-events: none; font-weight: 400; }
+/* Tables and diagrams rendered in place. Cells are edited where they are;
+   the Source button shows a block's Markdown. */
+.md-rich .rich-block { position: relative; margin-block: 0.4em; }
+.md-rich .rich-block-source {
+  position: absolute;
+  top: var(--s2);
+  right: var(--s2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  height: var(--control);
+  padding-inline: var(--s3);
+  border: 1px solid var(--muxy-border);
+  border-radius: var(--radius-chip);
+  background: var(--muxy-background);
+  color: var(--muxy-foreground-muted);
+  font: var(--font-body) var(--font-ui);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.md-rich .rich-block:hover .rich-block-source, .md-rich .rich-block-source:focus-visible { opacity: 1; }
+.md-rich .rich-block-source:hover { background: var(--muxy-hover); color: var(--muxy-foreground); }
+.md-rich .rich-block-source:focus-visible { outline: 2px solid var(--muxy-accent); }
+.md-rich .rich-mermaid .rich-block-body { display: flex; justify-content: center; width: 100%; }
+.md-rich .rich-table { width: fit-content; max-width: 100%; }
+/* Above the table, over the blank line before it, so no cell is covered. */
+.md-rich .rich-table .rich-block-source { top: auto; bottom: 100%; right: 0; }
+.md-rich .rich-table [data-col] { min-width: 2em; cursor: text; }
+.md-rich .rich-table [data-col]:focus { outline: 2px solid var(--muxy-accent); outline-offset: -2px; }
+.md-rich .rich-table code {
+  border-radius: var(--radius-chip);
+  padding-inline: 0.18em;
+  background: var(--muxy-surface);
+  font-family: var(--font-mono);
+  font-size: 0.91em;
+}
+.md-rich .rich-table a { color: var(--muxy-accent); text-decoration: underline; text-underline-offset: 0.15em; }
 
 .md-rich .cm-tooltip.rich-format-tools {
   display: flex;
@@ -936,7 +974,8 @@
   line-height: inherit;
 }
 
-.md-preview .md-mermaid {
+.md-preview .md-mermaid,
+.md-rich .rich-mermaid {
   display: flex;
   justify-content: center;
   padding: var(--s7);
@@ -946,18 +985,21 @@
   overflow-x: auto;
 }
 
-.md-preview .md-mermaid pre {
+.md-preview .md-mermaid pre,
+.md-rich .rich-mermaid pre {
   margin: 0;
   border: none;
   padding: 0;
 }
 
-.md-preview .md-mermaid svg {
+.md-preview .md-mermaid svg,
+.md-rich .rich-mermaid .rich-block-body svg {
   max-width: 100%;
   height: auto;
 }
 
-.md-preview .md-mermaid-error {
+.md-preview .md-mermaid-error,
+.md-rich .md-mermaid-error {
   margin-top: var(--s3);
   color: var(--muxy-foreground-muted);
   font-size: 0.85em;
@@ -977,7 +1019,8 @@
   border-top: 1px solid var(--muxy-border);
 }
 
-.md-preview table {
+.md-preview table,
+.md-rich .rich-table table {
   display: block;
   width: max-content;
   max-width: 100%;
@@ -989,19 +1032,23 @@
 }
 
 .md-preview th,
-.md-preview td {
+.md-preview td,
+.md-rich .rich-table th,
+.md-rich .rich-table td {
   padding: 0.45em 0.9em;
   border: 1px solid var(--muxy-border);
   text-align: left;
   vertical-align: top;
 }
 
-.md-preview th {
+.md-preview th,
+.md-rich .rich-table th {
   background: var(--muxy-surface);
   font-weight: 600;
 }
 
-.md-preview tbody tr:nth-child(even) {
+.md-preview tbody tr:nth-child(even),
+.md-rich .rich-table tbody tr:nth-child(even) {
   background: color-mix(in srgb, var(--muxy-surface) 45%, transparent);
 }
 

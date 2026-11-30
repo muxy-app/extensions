@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { EditorState } from "@codemirror/state";
-import { keymap } from "@codemirror/view";
+import { EditorView, keymap } from "@codemirror/view";
 import { rich_markdown } from "../src/editor/viewers/rich-markdown.js";
 import { slash_blocks } from "../src/editor/viewers/rich-markdown-commands.js";
+import { cell_change, table_cells } from "../src/editor/viewers/markdown-table.js";
 
 function editor(text, selection = { anchor: text.length }, lineBreak = "\n") {
   return {
@@ -68,4 +69,68 @@ test("inline shortcuts preserve literal blocks and paragraph boundaries", () => 
     assert.equal(shortcut(view, "Mod-b"), false);
     assert.equal(view.state.sliceDoc(), text);
   }
+});
+
+function rendered_blocks(state) {
+  const blocks = [];
+  for (const source of state.facet(EditorView.decorations)) {
+    const set = typeof source === "function" ? null : source;
+    set?.between(0, state.doc.length, (from, to, deco) => {
+      if (deco.spec.block) blocks.push({ from, to, kind: deco.spec.widget.constructor.name, source: deco.spec.widget.source });
+    });
+  }
+  return blocks;
+}
+
+const TABLE = "| a | b |\n| --- | --- |\n| 1 | 2 |";
+const MERMAID = "```mermaid\ngraph TD\n  A --> B\n```";
+
+test("tables and closed mermaid fences render as blocks", () => {
+  const text = `Intro\n\n${TABLE}\n\n${MERMAID}\n\n\`\`\`js\nx\n\`\`\`\n\n\`\`\`mermaid\nopen`;
+  const { state } = editor(text, { anchor: 0 });
+  const tableFrom = text.indexOf("| a");
+  const fenceFrom = text.indexOf("```mermaid");
+  assert.deepEqual(rendered_blocks(state), [
+    { from: tableFrom, to: tableFrom + TABLE.length, kind: "TableWidget", source: TABLE },
+    { from: fenceFrom, to: fenceFrom + MERMAID.length, kind: "MermaidWidget", source: "graph TD\n  A --> B" },
+  ]);
+});
+
+test("a block turns back into source only while the focused caret is in it", () => {
+  const text = `Intro\n\n${TABLE}\n\nOutro`;
+  const view = editor(text, { anchor: text.indexOf("1 |") });
+  assert.equal(rendered_blocks(view.state).length, 1, "unfocused editors render every block");
+  view.dispatch({ effects: view.state.facet(EditorView.focusChangeEffect)[0](view.state, true) });
+  assert.equal(rendered_blocks(view.state).length, 0);
+  view.dispatch({ selection: { anchor: text.length } });
+  assert.equal(rendered_blocks(view.state).length, 1);
+});
+
+test("tables inside quotes stay as styled source", () => {
+  const { state } = editor(`> ${TABLE.replaceAll("\n", "\n> ")}`, { anchor: 0 });
+  assert.deepEqual(rendered_blocks(state), []);
+});
+
+test("table cells keep their offsets and escaped pipes", () => {
+  assert.deepEqual(table_cells("| a | b \\| c |  |"), [
+    { from: 2, to: 3, text: "a" }, { from: 6, to: 12, text: "b \\| c" }, { from: 15, to: 15, text: "" },
+  ]);
+  assert.deepEqual(table_cells("a|b").map((c) => c.text), ["a", "b"]);
+});
+
+test("editing a cell rewrites only that cell's Markdown", () => {
+  const apply = (source, change) => source.slice(0, change.from) + change.insert + source.slice(change.to);
+  assert.equal(apply(TABLE, cell_change(TABLE, 1, 1, "two | 2")), "| a | b |\n| --- | --- |\n| 1 | two \\| 2 |");
+  assert.equal(apply(TABLE, cell_change(TABLE, 0, 0, "head")), "| head | b |\n| --- | --- |\n| 1 | 2 |");
+  const short = "| a | b |\n| --- | --- |\n| 1 |";
+  assert.equal(apply(short, cell_change(short, 1, 1, "x")), "| a | b |\n| --- | --- |\n| 1 | x |");
+  const empty = "| a |\n| --- |\n|  |";
+  assert.equal(apply(empty, cell_change(empty, 1, 0, "x")), "| a |\n| --- |\n| x |");
+});
+
+test("typing spaces at the end of a cell does not pile up padding", () => {
+  const apply = (source, change) => source.slice(0, change.from) + change.insert + source.slice(change.to);
+  let source = TABLE;
+  for (const text of ["2 ", "2  ", "2  x"]) source = apply(source, cell_change(source, 1, 1, text));
+  assert.equal(source, "| a | b |\n| --- | --- |\n| 1 | 2 x |");
 });
