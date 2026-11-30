@@ -82,10 +82,22 @@ from terminal links. A file that is already open just focuses its tab.
 To always open a new tab instead, turn off **Open files in the current tab
 until edited** in the editor's settings (the gear in the editor toolbar).
 
-Markdown files open in the mode you last picked with the **Preview / Edit**
-toggle (or the `e` key), so working through several files in Edit mode doesn't
-need a toggle per file. Switching to Edit to search or jump to a line doesn't
-change it.
+## Markdown
+
+Markdown opens in **Rich** by default. Choose **Edit** for the source or
+**Preview** for the rendered document and table of contents. All three share
+your edits. Files remembers your last explicit mode choice for the next note.
+A search result can open in Edit at the matching line without changing that preference.
+
+In Rich, type `/` on an empty line to insert a heading, list, task, quote,
+code block, divider, or table. Type part of the block name and press Return.
+Select text for bold, italic, strikethrough, inline code, or a link. Click a
+task checkbox to update its Markdown. Fenced code, tables, frontmatter, and
+HTML stay editable as text. The writing controls are inspired by
+[Tolaria’s rich editor](https://tolaria.md/guides/use-rich-editor).
+
+Press **⌘B** or **⌘I** to toggle bold or italic. **⌘\\** switches between Rich
+and Edit. On Windows or Linux, use Ctrl in place of ⌘. In Preview, `e` opens Edit.
 
 In Markdown **Edit** mode, click **Format Markdown** in the toolbar or press
 **Shift+Option+F** (`⇧⌥F`, **Shift+Alt+F** on other platforms) to format the

@@ -115,12 +115,13 @@ function offset_of(doc, position) {
 }
 
 export class CodeEditor {
-  constructor({ parent, filePath, value, isDark, config, initialPosition = null, onChange, onSave }) {
+  constructor({ parent, filePath, value, isDark, config, initialPosition = null, onChange, onSave, presentation = null }) {
     this.filePath = filePath;
     this.isDark = isDark;
     this.config = config;
     this.onChange = onChange;
     this.onSave = onSave;
+    this.presentation = presentation;
     this.destroyed = false;
     this.cursorTimer = 0;
     this.baselineTimer = 0;
@@ -135,12 +136,10 @@ export class CodeEditor {
 
     const separator = line_separator(value);
     const extensions = [
-      EditorView.contentAttributes.of({ spellcheck: "false", autocapitalize: "off", autocorrect: "off", translate: "no" }),
       separator ? EditorState.lineSeparator.of(separator) : [],
       this.configCompartment.of(this.configExtensions(config, isDark)),
       this.languageCompartment.of([]),
       this.lintCompartment.of([]),
-      git_gutter(),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
           const isExternal = update.transactions.every((tr) => !tr.docChanged || tr.annotation(external));
@@ -175,7 +174,7 @@ export class CodeEditor {
 
     // Cmd+F / Cmd+R also work while focus is in the topbar.
     this.keyHandler = (event) => {
-      if (!(event.metaKey || event.ctrlKey) || event.shiftKey) return;
+      if (event.defaultPrevented || this.container.hidden || !(event.metaKey || event.ctrlKey) || event.shiftKey) return;
       const isFind = event.key.toLowerCase() === "f" || event.code === "KeyF";
       const isReplace = !event.altKey && (event.key.toLowerCase() === "r" || event.code === "KeyR");
       if (!isFind && !isReplace) return;
@@ -187,7 +186,7 @@ export class CodeEditor {
 
     this.loadLanguage();
     this.loadLinter();
-    this.scheduleBaseline(0);
+    if (!this.presentation) this.scheduleBaseline(0);
   }
 
   // ---- Content -------------------------------------------------------------
@@ -277,13 +276,8 @@ export class CodeEditor {
       lineSelectionStyle(),
       dropCursor(),
       highlightSpecialChars(),
-      highlightActiveLine(),
-      highlightActiveLineGutter(),
       optionSelection,
       EditorState.allowMultipleSelections.of(true),
-      bracketMatching(),
-      closeBrackets(),
-      indentOnInput(),
       search({ top: true, createPanel: (view) => new FindPanel(view) }),
       muxy_cm_theme(isDark),
       EditorView.theme({
@@ -294,6 +288,14 @@ export class CodeEditor {
       EditorState.tabSize.of(config.tabSize),
     ];
 
+    if (this.presentation) {
+      return [...extensions, this.presentation(config), keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap])];
+    }
+
+    extensions.push(
+      EditorView.contentAttributes.of({ spellcheck: "false", autocapitalize: "off", autocorrect: "off", translate: "no" }),
+      git_gutter(), highlightActiveLine(), highlightActiveLineGutter(), bracketMatching(), closeBrackets(), indentOnInput(),
+    );
     const keymaps = [...closeBracketsKeymap, ...searchKeymap, ...historyKeymap];
     if (config.autocomplete !== false) {
       extensions.push(
@@ -325,6 +327,20 @@ export class CodeEditor {
     return extensions;
   }
 
+  // Switch the editing surface without replacing the document, cursor, or undo history.
+  setPresentation(presentation) {
+    if (presentation === this.presentation) return;
+    this.presentation = presentation;
+    this.baseline = null;
+    this.baselineLoadId++;
+    this.view.dispatch({ effects: [
+      this.languageCompartment.reconfigure([]),
+      this.configCompartment.reconfigure(this.configExtensions(this.config, this.isDark)),
+    ] });
+    this.loadLanguage();
+    if (!presentation) this.scheduleBaseline(0);
+  }
+
   updateConfig(config, isDark) {
     const previous = this.config;
     this.config = config;
@@ -337,6 +353,7 @@ export class CodeEditor {
 
   async loadLanguage() {
     const loadId = ++this.languageLoadId;
+    if (this.presentation) return; // The presentation supplies its own language support.
     const useTreeSitter = this.config.treeSitter !== false && grammar_for(this.filePath);
     const treeSitter = useTreeSitter
       ? import("./tree-sitter").then((m) => m.tree_sitter_for(this.filePath)).catch(() => null)
@@ -384,10 +401,12 @@ export class CodeEditor {
 
   scheduleBaseline(delay) {
     clearTimeout(this.baselineTimer);
+    if (this.presentation) return;
     this.baselineTimer = setTimeout(() => void this.loadBaseline(), delay);
   }
 
   async loadBaseline() {
+    if (this.presentation) return;
     const loadId = ++this.baselineLoadId;
     const baseline = await head_baseline(this.filePath);
     if (this.destroyed || !this.view || loadId !== this.baselineLoadId) return;

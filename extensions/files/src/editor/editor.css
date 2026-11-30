@@ -188,6 +188,90 @@
   font-family: var(--font-mono);
 }
 
+/* Rich Markdown keeps the writing column clear until the writer selects text
+   or asks for a block. The same host tokens follow Muxy's light and dark themes. */
+.editor-host .md-rich {
+  --rich-measure: 80ch;
+  --rich-edge: clamp(14px, 4vw, 40px);
+}
+
+.md-rich[data-width="narrow"] { --rich-measure: 62ch; }
+.md-rich[data-width="full"] { --rich-measure: 100%; }
+
+.editor-host .md-rich .cm-content {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: min(100%, calc(var(--rich-measure) + 2 * var(--rich-edge)));
+  margin-inline: auto;
+  padding: clamp(20px, 5vw, 56px) var(--rich-edge) 25vh;
+  font-family: var(--font-ui);
+  font-size: 1.16em;
+  line-height: 1.65;
+}
+
+.md-rich .cm-line.rich-heading {
+  color: var(--muxy-foreground);
+  font-weight: 650;
+  line-height: 1.3;
+  padding-block: 0.14em;
+}
+
+.md-rich .rich-h1 { font-size: 1.95em; letter-spacing: -0.035em; }
+.md-rich .rich-h2 { font-size: 1.52em; letter-spacing: -0.025em; }
+.md-rich .rich-h3 { font-size: 1.23em; }
+.md-rich .rich-h4, .md-rich .rich-h5, .md-rich .rich-h6 { font-size: 1.08em; }
+.md-rich .rich-strong { font-weight: 700; }
+.md-rich .rich-em { font-style: italic; }
+.md-rich .rich-strike { text-decoration: line-through; }
+.md-rich .rich-link { color: var(--muxy-accent); text-decoration: underline; text-underline-offset: 0.15em; }
+.md-rich .rich-quote {
+  border-inline-start: 3px solid var(--muxy-border);
+  padding-inline-start: 0.95em;
+  color: var(--muxy-foreground-muted);
+}
+
+.md-rich .rich-code-line, .md-rich .rich-metadata, .md-rich .rich-table-line, .md-rich .rich-inline-code {
+  background: var(--muxy-surface);
+  font-family: var(--font-mono);
+  font-size: 0.91em;
+}
+.md-rich .rich-code-line, .md-rich .rich-metadata, .md-rich .rich-table-line { padding-inline: 0.85em; }
+.md-rich .rich-metadata, .md-rich .rich-list-number, .md-rich .rich-bullet, .md-rich .rich-hint {
+  color: var(--muxy-foreground-muted);
+}
+.md-rich .rich-inline-code { border-radius: var(--radius-chip); padding-inline: 0.18em; }
+.md-rich .rich-task { width: 1em; height: 1em; accent-color: var(--muxy-accent); vertical-align: -0.09em; cursor: pointer; }
+.md-rich .rich-divider { display: inline-block; width: 100%; border-top: 1px solid var(--muxy-border); vertical-align: middle; }
+.md-rich .rich-hint { pointer-events: none; font-weight: 400; }
+
+.md-rich .cm-tooltip.rich-format-tools {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--muxy-border);
+  border-radius: var(--radius);
+  background: var(--muxy-surface-solid, var(--muxy-background));
+  box-shadow: 0 3px 12px rgb(0 0 0 / 14%);
+}
+.md-rich:not(:focus-within) .rich-format-tools { visibility: hidden; }
+.rich-format-tools button {
+  min-width: 28px;
+  min-height: 26px;
+  padding-inline: 5px;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--muxy-foreground);
+  font: 13px var(--font-ui);
+  cursor: pointer;
+}
+.rich-format-tools button:hover, .rich-format-tools button:focus-visible { background: var(--muxy-hover); }
+.rich-format-tools button:focus-visible, .md-rich .rich-task:focus-visible { outline: 2px solid var(--muxy-accent); }
+.rich-format-tools .rich-format-StrongEmphasis { font-weight: 750; }
+.rich-format-tools .rich-format-Emphasis { font-style: italic; }
+.rich-format-tools .rich-format-Strikethrough { text-decoration: line-through; }
+.rich-format-tools .rich-format-InlineCode { font-family: var(--font-mono); }
+.md-rich .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--font-ui); }
+
 .image-viewer {
   display: flex;
   flex: 1;
