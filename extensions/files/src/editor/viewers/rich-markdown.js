@@ -133,9 +133,9 @@ const liveMarkup = ViewPlugin.fromClass(class {
 const language = yamlFrontmatter({ content: markdown({ base: markdownLanguage, codeLanguages: languages, completeHTMLTags: false }) });
 const highlighting = muxy_highlight_style();
 
-export function rich_markdown(config, isDark = false) {
+export function rich_markdown(config, isDark = false, filePath = null) {
   return [
-    language, highlighting, liveMarkup, rendered_blocks(isDark), rich_commands, EditorView.lineWrapping,
+    language, highlighting, liveMarkup, rendered_blocks(isDark, filePath), rich_commands, EditorView.lineWrapping,
     EditorView.editorAttributes.of({ class: "md-rich", "data-width": config.previewWidth }),
     EditorView.contentAttributes.of({ "aria-label": "Rich Markdown editor", spellcheck: "true", translate: "no" }),
   ];

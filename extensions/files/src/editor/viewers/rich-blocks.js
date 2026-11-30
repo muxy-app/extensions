@@ -9,6 +9,7 @@ import { h, icon_svg } from "@/shared/dom";
 import { inline_html } from "./markdown-inline.js";
 import { cell_change, cell_text, render_table, row_line, table_cells } from "./markdown-table.js";
 import { render_mermaid } from "./mermaid-render.js";
+import { read_table_widths, table_key, write_table_widths } from "./table-widths.js";
 
 const SourceIcon = () => icon_svg([{ d: "m9 7-5 5 5 5" }, { d: "m15 7 5 5-5 5" }], 13, 2.2);
 
@@ -90,20 +91,81 @@ function exit_table(view, wrap, below) {
 
 // Editor commands that still apply while typing in a cell.
 const FORWARDED_KEYS = new Set(["s", "z", "y"]);
+const MIN_COLUMN = 40;
+
+function header_cells(wrap) {
+  return [...wrap.querySelector("thead tr").cells];
+}
+
+// Saved widths are exact: the table lays out fixed and scrolls sideways when
+// wider than the page. Without them it fits its text and wraps.
+function apply_widths(wrap, widths) {
+  const table = wrap.querySelector("table");
+  table.style.tableLayout = widths ? "fixed" : "";
+  table.style.width = widths ? `${widths.reduce((sum, w) => sum + w, 0)}px` : "";
+  header_cells(wrap).forEach((th, i) => { th.style.width = widths ? `${widths[i]}px` : ""; });
+}
+
+/** Puts a drag handle on the right edge of each column. */
+function layout_handles(wrap) {
+  const table = wrap.querySelector("table");
+  const scroller = wrap.querySelector(".rich-block-body");
+  const layer = wrap.querySelector(".rich-col-handles");
+  const ths = header_cells(wrap);
+  while (layer.children.length > ths.length) layer.lastChild.remove();
+  while (layer.children.length < ths.length) {
+    layer.append(h("div", { class: "rich-col-handle", title: "Drag to resize the column. Double-click to fit columns to their text." }));
+  }
+  ths.forEach((th, i) => {
+    const handle = layer.children[i];
+    const x = th.offsetLeft + th.offsetWidth - scroller.scrollLeft;
+    handle.hidden = x < 0 || x > scroller.clientWidth + 1;
+    handle.dataset.handle = i;
+    handle.style.left = `${table.offsetLeft + x}px`;
+    handle.style.top = `${table.offsetTop}px`;
+    handle.style.height = `${table.offsetHeight}px`;
+  });
+}
 
 class TableWidget extends BlockWidget {
-  get className() { return "rich-table"; }
+  constructor(source, caret, filePath) {
+    super(source, caret);
+    this.filePath = filePath;
+  }
 
+  eq(other) { return super.eq(other) && other.filePath === this.filePath; }
+  get className() { return "rich-table"; }
   get rows() { return this.source.split("\n").length - 2; }
+  get key() { return table_key(this.source.split("\n")[0]); }
+
+  widths(cols) {
+    const widths = read_table_widths(this.filePath, this.key);
+    return widths?.length === cols ? widths : null;
+  }
 
   fill(body, view, wrap) {
     body.append(render_table(this.source.split("\n")));
+    const layer = h("div", { class: "rich-col-handles" });
+    wrap.append(layer);
+    apply_widths(wrap, this.widths(header_cells(wrap).length));
+    wrap.addEventListener("pointerenter", () => layout_handles(wrap));
+    wrap.resizeObserver = new ResizeObserver(() => layout_handles(wrap));
+    wrap.resizeObserver.observe(body.querySelector("table"));
+    body.addEventListener("scroll", () => layout_handles(wrap), { passive: true });
+    layer.addEventListener("pointerdown", (event) => this.onResizeStart(wrap, event));
+    layer.addEventListener("dblclick", (event) => {
+      if (!event.target.closest(".rich-col-handle")) return;
+      apply_widths(wrap, null);
+      write_table_widths(wrap.widget.filePath, wrap.widget.key, null);
+      layout_handles(wrap);
+    });
     for (const cell of body.querySelectorAll("[data-col]")) {
       cell.setAttribute("contenteditable", "plaintext-only");
       cell.spellcheck = true;
     }
     body.addEventListener("focusin", (event) => {
       const cell = event.target.closest("[data-col]");
+      wrap.keyBeforeEdit = wrap.widget.key;
       // Park the editor's caret by the table, so undo returns here.
       view.dispatch({ selection: { anchor: beside_table(view, wrap, true) } });
       const text = cell_text(cell.dataset.raw);
@@ -112,7 +174,14 @@ class TableWidget extends BlockWidget {
       cell.textContent = text;
       requestAnimationFrame(() => document.activeElement === cell && caret_to_end(cell));
     });
-    body.addEventListener("focusout", (event) => render_cell(event.target.closest("[data-col]")));
+    body.addEventListener("focusout", (event) => {
+      render_cell(event.target.closest("[data-col]"));
+      // Renaming a column keeps the widths of its table.
+      const { key, filePath } = wrap.widget;
+      const before = wrap.keyBeforeEdit;
+      const widths = before !== key && read_table_widths(filePath, before);
+      if (widths) write_table_widths(filePath, key, widths, before);
+    });
     body.addEventListener("input", (event) => this.onInput(view, wrap, event.target.closest("[data-col]")));
     body.addEventListener("keydown", (event) => this.onKey(view, wrap, event));
     if (pendingCell?.view === view) {
@@ -120,6 +189,38 @@ class TableWidget extends BlockWidget {
       pendingCell = null;
       requestAnimationFrame(() => wrap.isConnected && focus_cell(cell_at(wrap, row, col)));
     }
+  }
+
+  onResizeStart(wrap, event) {
+    const handle = event.target.closest(".rich-col-handle");
+    if (!handle || event.button !== 0) return;
+    event.preventDefault();
+    const col = Number(handle.dataset.handle);
+    const ths = header_cells(wrap);
+    const start = this.widths(ths.length) ?? ths.map((th) => th.getBoundingClientRect().width);
+    const widths = [...start];
+    const x0 = event.clientX;
+    handle.setPointerCapture(event.pointerId);
+    wrap.classList.add("rich-resizing");
+    handle.classList.add("active");
+    // Pin every column, so only the dragged one changes.
+    apply_widths(wrap, widths);
+    const move = (e) => {
+      widths[col] = Math.max(MIN_COLUMN, start[col] + e.clientX - x0);
+      apply_widths(wrap, widths);
+      layout_handles(wrap);
+    };
+    const end = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      wrap.classList.remove("rich-resizing");
+      handle.classList.remove("active");
+      write_table_widths(wrap.widget.filePath, wrap.widget.key, widths);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
   }
 
   onInput(view, wrap, cell) {
@@ -174,6 +275,9 @@ class TableWidget extends BlockWidget {
     }
   }
 
+  // A widget whose DOM was handed to a newer one by updateDOM leaves it be.
+  destroy(dom) { if (dom.widget === this) dom.resizeObserver?.disconnect(); }
+
   // Keep the table, and the cell being typed in, when only cell text changed.
   updateDOM(dom, view) {
     if (!(dom.widget instanceof TableWidget)) return false;
@@ -192,6 +296,7 @@ class TableWidget extends BlockWidget {
         render_cell(cell);
       }
     }
+    layout_handles(dom);
     return true;
   }
 }
@@ -206,7 +311,7 @@ const focused = StateField.define({
 // its lines; blocks inside quotes stay as styled source.
 const BLOCK_PARENTS = new Set(["Document", "BulletList", "OrderedList", "ListItem"]);
 
-function block_widgets(state, isDark) {
+function block_widgets(state, isDark, filePath) {
   const { doc, selection } = state;
   const active = state.field(focused);
   const ranges = [];
@@ -222,7 +327,7 @@ function block_widgets(state, isDark) {
     if (name === "Table") {
       const source = state.sliceDoc(from, to);
       if (source.split("\n").length >= 2) {
-        ranges.push(Decoration.replace({ widget: new TableWidget(source, ref.from - from), block: true }).range(from, to));
+        ranges.push(Decoration.replace({ widget: new TableWidget(source, ref.from - from, filePath), block: true }).range(from, to));
       }
       return false;
     }
@@ -239,13 +344,13 @@ function block_widgets(state, isDark) {
   return Decoration.set(ranges);
 }
 
-export function rendered_blocks(isDark) {
+export function rendered_blocks(isDark, filePath) {
   const field = StateField.define({
-    create: (state) => block_widgets(state, isDark),
+    create: (state) => block_widgets(state, isDark, filePath),
     update(value, tr) {
       if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(setFocus)) ||
           syntaxTree(tr.startState) !== syntaxTree(tr.state)) {
-        return block_widgets(tr.state, isDark);
+        return block_widgets(tr.state, isDark, filePath);
       }
       return value;
     },
