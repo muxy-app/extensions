@@ -4,6 +4,7 @@ import { yamlFrontmatter } from "@codemirror/lang-yaml";
 import { languages } from "@codemirror/language-data";
 import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
 import { h } from "@/shared/dom";
+import { rendered_blocks } from "./rich-blocks.js";
 import { muxy_highlight_style } from "../code/syntax-theme.js";
 import { in_literal_block, rich_commands } from "./rich-markdown-commands.js";
 
@@ -132,9 +133,9 @@ const liveMarkup = ViewPlugin.fromClass(class {
 const language = yamlFrontmatter({ content: markdown({ base: markdownLanguage, codeLanguages: languages, completeHTMLTags: false }) });
 const highlighting = muxy_highlight_style();
 
-export function rich_markdown(config) {
+export function rich_markdown(config, isDark = false) {
   return [
-    language, highlighting, liveMarkup, rich_commands, EditorView.lineWrapping,
+    language, highlighting, liveMarkup, rendered_blocks(isDark), rich_commands, EditorView.lineWrapping,
     EditorView.editorAttributes.of({ class: "md-rich", "data-width": config.previewWidth }),
     EditorView.contentAttributes.of({ "aria-label": "Rich Markdown editor", spellcheck: "true", translate: "no" }),
   ];

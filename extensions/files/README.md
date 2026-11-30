@@ -92,8 +92,11 @@ A search result can open in Edit at the matching line without changing that pref
 In Rich, type `/` on an empty line to insert a heading, list, task, quote,
 code block, divider, or table. Type part of the block name and press Return.
 Select text for bold, italic, strikethrough, inline code, or a link. Click a
-task checkbox to update its Markdown. Fenced code, tables, frontmatter, and
-HTML stay editable as text. The writing controls are inspired by
+task checkbox to update its Markdown. Tables and Mermaid diagrams render in
+place. Click a table cell to edit it: Tab and Shift+Tab move between cells,
+Tab in the last cell adds a row, Return or the arrow keys move between rows,
+and Escape leaves the table. Hover a table or diagram and click **Source** to
+edit its Markdown. Other fenced code, frontmatter, and HTML stay editable as text. The writing controls are inspired by
 [Tolaria’s rich editor](https://tolaria.md/guides/use-rich-editor).
 
 Press **⌘B** or **⌘I** to toggle bold or italic. **⌘\\** switches between Rich

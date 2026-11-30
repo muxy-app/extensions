@@ -1,8 +1,12 @@
-import { escape_html, h } from "@/shared/dom";
+import { h } from "@/shared/dom";
 
 let mermaidPromise = null;
 let initializedDark = null;
 let renderSeq = 0;
+// Rendered SVGs by theme and source. Rich mode rebuilds a diagram each time
+// the caret leaves its fence, so unchanged diagrams come back instantly.
+const svgCache = new Map();
+const SVG_CACHE_LIMIT = 50;
 
 async function get_mermaid(isDark) {
   if (!mermaidPromise) {
@@ -34,6 +38,12 @@ function render_fallback(container, code, err) {
 }
 
 export async function render_mermaid(container, code, isDark) {
+  const key = `${isDark ? "dark" : "light"}\n${code}`;
+  const cached = svgCache.get(key);
+  if (cached) {
+    container.innerHTML = cached;
+    return;
+  }
   const id = `mermaid-${(renderSeq += 1)}`;
   try {
     const mermaid = await get_mermaid(isDark);
@@ -44,6 +54,8 @@ export async function render_mermaid(container, code, isDark) {
       return;
     }
     container.innerHTML = svg;
+    svgCache.set(key, svg);
+    if (svgCache.size > SVG_CACHE_LIMIT) svgCache.delete(svgCache.keys().next().value);
     if (typeof bindFunctions === "function") bindFunctions(container);
   } catch (err) {
     cleanup_orphan(id);
