@@ -1,0 +1,83 @@
+{
+  "$schema": "https://raw.githubusercontent.com/muxy-app/muxy/main/docs/extensions/schema/manifest.schema.json",
+  "name": "vagrant",
+  "version": "0.2.0",
+  "scripts": {
+    "build": "mkdir -p dist && cp -r package.json panel.html scripts assets dist/"
+  },
+  "muxy": {
+    "description": "Monitor and control your Vagrant machines running in VirtualBox",
+    "permissions": [
+      "panels:write",
+      "commands:exec",
+      "notifications:write",
+      "tabs:write",
+      "storage:read",
+      "storage:write"
+    ],
+    "background": "scripts/background.js",
+    "settings": [
+      {
+        "key": "refreshSeconds",
+        "title": "Refresh interval (seconds)",
+        "type": "number",
+        "defaultValue": 10
+      },
+      {
+        "key": "notifyChanges",
+        "title": "Notify when a machine stops or starts",
+        "type": "bool",
+        "defaultValue": true
+      }
+    ],
+    "panels": [
+      {
+        "id": "machines",
+        "title": "Vagrant",
+        "icon": "shippingbox",
+        "entry": "panel.html",
+        "position": "right",
+        "mode": "pinned"
+      }
+    ],
+    "commands": [
+      {
+        "id": "toggle",
+        "title": "Vagrant: Toggle Machines Panel",
+        "subtitle": "Vagrant machines in VirtualBox",
+        "action": {
+          "kind": "togglePanel",
+          "panel": "machines"
+        },
+        "defaultShortcut": "ctrl+opt+v"
+      }
+    ],
+    "topbarItems": [
+      {
+        "id": "machines",
+        "icon": "shippingbox",
+        "command": "toggle",
+        "tooltip": "Vagrant machines"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "running",
+        "icon": "shippingbox",
+        "text": "Vagrant",
+        "side": "right",
+        "command": "toggle"
+      }
+    ],
+    "marketplace": {
+      "author": "Ton Machielsen",
+      "categories": [
+        "productivity"
+      ],
+      "icon": "assets/icon.png",
+      "screenshots": [
+        "assets/screenshot-1.png"
+      ]
+    }
+  }
+}

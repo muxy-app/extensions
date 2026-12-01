@@ -1,0 +1,227 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px -apple-system, system-ui, sans-serif; background: var(--muxy-background); color: var(--muxy-foreground); }
+  header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--muxy-border); }
+  header h1 { font-size: 13px; margin: 0; flex: 1; }
+  header .meta { color: var(--muxy-foreground-muted); font-size: 11px; }
+  #list { padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .vm { background: var(--muxy-surface); border: 1px solid var(--muxy-border); border-radius: 8px; padding: 10px; }
+  .top { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muxy-foreground-muted); flex: none; }
+  .dot.running { background: var(--muxy-diff-add); }
+  .dot.paused { background: var(--muxy-diff-hunk); }
+  .dir { font-size: 11px; color: var(--muxy-foreground-muted); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ports { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .port { font: 11px ui-monospace, Menlo, monospace; padding: 1px 6px; border-radius: 4px; background: var(--muxy-hover); border: 1px solid var(--muxy-border); }
+  .port.clash { border-color: var(--muxy-diff-remove); color: var(--muxy-diff-remove); }
+  .dot.transition { background: var(--muxy-accent); }
+  .name { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .state { font-size: 11px; color: var(--muxy-foreground-muted); text-transform: capitalize; }
+  .info { margin-top: 4px; font-size: 11px; color: var(--muxy-foreground-muted); }
+  .actions { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+  button { font: inherit; font-size: 12px; color: var(--muxy-foreground); background: var(--muxy-hover); border: 1px solid var(--muxy-border); border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+  button:hover { border-color: var(--muxy-accent); }
+  button.primary { background: var(--muxy-accent); color: var(--muxy-accent-foreground); border-color: var(--muxy-accent); }
+  button.danger { color: var(--muxy-diff-remove); }
+  button.danger:hover { border-color: var(--muxy-diff-remove); }
+  button:disabled { opacity: .5; cursor: default; }
+  .empty { padding: 24px 12px; text-align: center; color: var(--muxy-foreground-muted); }
+  .error { margin: 8px; padding: 8px; border-radius: 6px; border: 1px solid var(--muxy-diff-remove); color: var(--muxy-diff-remove); white-space: pre-wrap; }
+</style>
+<header>
+  <h1>Vagrant</h1>
+  <span class="meta" id="summary"></span>
+  <button id="prune" title="vagrant global-status --prune">Prune</button>
+  <button id="refresh">Refresh</button>
+</header>
+<div id="error" class="error" hidden></div>
+<div id="list"></div>
+<script>
+  const LIST = String.raw`vagrant global-status 2>/dev/null | awk 'NR>2 && $1 ~ /^[0-9a-f]+$/ { d=$0; sub(/^[^\/]*/,"",d); sub(/[ \t]+$/,"",d); printf "%s\t%s\t%s\t%s\t%s\n",$1,$2,$3,$4,d }' | while IFS="$(printf '\t')" read -r id name prov st dir; do u=$(cat "$dir/.vagrant/machines/$name/$prov/id" 2>/dev/null); live=""; ports=""; os=""; mem=""; cpu=""; if [ -n "$u" ]; then info=$(VBoxManage showvminfo "$u" --machinereadable 2>/dev/null); live=$(printf '%s\n' "$info" | sed -n 's/^VMState="\(.*\)"$/\1/p'); ports=$(printf '%s\n' "$info" | sed -n 's/^Forwarding([0-9]*)="\([^,]*\),tcp,[^,]*,\([0-9]*\),[^,]*,\([0-9]*\)"$/\1:\2:\3/p' | tr '\n' ' '); os=$(printf '%s\n' "$info" | sed -n 's/^ostype="\(.*\)"$/\1/p'); mem=$(printf '%s\n' "$info" | sed -n 's/^memory=\([0-9]*\)$/\1/p'); cpu=$(printf '%s\n' "$info" | sed -n 's/^cpus=\([0-9]*\)$/\1/p'); fi; [ -z "$live" ] && live="$st"; printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$name" "$prov" "$live" "$dir" "$u" "$ports" "$os" "$mem" "$cpu"; done`;
+  const SERVICES = { "22": "SSH", "5432": "Postgres", "5444": "EPAS" };
+  const busy = new Set();
+  let machines = [];
+  let timer = null;
+
+  function shellQuote(value) {
+    return "'" + String(value).replace(/'/g, "'\\''") + "'";
+  }
+
+  async function load() {
+    const result = await muxy.exec({ shell: LIST }, { timeoutMs: 60000 });
+    if (result.exitCode !== 0) throw new Error((result.stderr || result.stdout || "vagrant failed").trim());
+    return result.stdout.split("\n").filter(Boolean).map(line => {
+      const [id, name, provider, state, dir, , ports, os, mem, cpus] = line.split("\t");
+      const forwards = (ports || "").split(" ").filter(Boolean).map(p => { const [label, host, guest] = p.split(":"); return { label, host, guest }; });
+      return { id, name, provider, state, dir, forwards, os, mem, cpus };
+    }).sort((a, b) => a.dir.localeCompare(b.dir) || a.name.localeCompare(b.name));
+  }
+
+  function dotClass(state) {
+    if (state === "running") return "running";
+    if (state === "paused") return "paused";
+    if (/ing$/.test(state)) return "transition";
+    return "";
+  }
+
+  // Long-running or interactive commands open in a terminal tab so you see the output.
+  function terminal(m, args) {
+    const command = "cd " + shellQuote(m.dir) + " && vagrant " + args.join(" ") + " " + m.id;
+    return muxy.tabs.open({ kind: "terminal", command });
+  }
+
+  async function quick(m, verb, success) {
+    busy.add(m.id);
+    render();
+    try {
+      const result = await muxy.exec(["vagrant", verb, m.id], { timeoutMs: 300000 });
+      if (result.exitCode !== 0) throw new Error((result.stderr || result.stdout).trim());
+      if (success) muxy.notifications.notify({ title: "Vagrant", body: m.name + " " + success });
+      showError("");
+    } catch (error) {
+      showError(m.name + ": " + error.message);
+    } finally {
+      busy.delete(m.id);
+      await refresh();
+    }
+  }
+
+  async function confirmThen(m, label, message, fn) {
+    const choice = await muxy.dialog.confirm({ title: label + "?", message, buttons: [label, "Cancel"], default: "Cancel", cancel: "Cancel" });
+    if (choice === label) await fn();
+  }
+
+  function actionsFor(m) {
+    const state = m.state;
+    const destroy = { label: "Destroy", kind: "danger", run: () => confirmThen(m, "Destroy", "Destroy " + m.name + "? The VM and its disk are deleted.", () => terminal(m, ["destroy", "-f"])) };
+    if (state === "running") {
+      return [
+        { label: "SSH", kind: "primary", run: () => terminal(m, ["ssh"]) },
+        { label: "Halt", run: () => quick(m, "halt", "halted") },
+        { label: "Suspend", run: () => quick(m, "suspend", "suspended") },
+        { label: "Reload", run: () => terminal(m, ["reload"]) },
+        { label: "Provision", run: () => terminal(m, ["provision"]) },
+        destroy,
+      ];
+    }
+    if (state === "saved" || state === "paused") {
+      return [
+        { label: "Resume", kind: "primary", run: () => terminal(m, ["up"]) },
+        { label: "Halt", run: () => quick(m, "halt", "halted") },
+        destroy,
+      ];
+    }
+    if (state === "not created" || state === "not_created") {
+      return [{ label: "Up", kind: "primary", run: () => terminal(m, ["up"]) }];
+    }
+    return [
+      { label: "Up", kind: "primary", run: () => terminal(m, ["up"]) },
+      destroy,
+    ];
+  }
+
+  function showError(message) {
+    const box = document.getElementById("error");
+    box.textContent = message;
+    box.hidden = !message;
+  }
+
+  function render() {
+    const list = document.getElementById("list");
+    list.replaceChildren();
+    const running = machines.filter(m => m.state === "running").length;
+    document.getElementById("summary").textContent = machines.length ? running + " of " + machines.length + " running" : "";
+    if (!machines.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "No Vagrant machines found.";
+      list.append(empty);
+      return;
+    }
+    const seen = new Map();
+    for (const m of machines) if (m.state === "running") for (const f of m.forwards) seen.set(f.host, (seen.get(f.host) || 0) + 1);
+    const conflicts = new Set([...seen].filter(([, n]) => n > 1).map(([h]) => h));
+    for (const m of machines) {
+      const card = document.createElement("div");
+      card.className = "vm";
+      const top = document.createElement("div");
+      top.className = "top";
+      const dot = document.createElement("span");
+      dot.className = "dot " + dotClass(m.state);
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = m.name;
+      name.title = m.name;
+      const state = document.createElement("span");
+      state.className = "state";
+      state.textContent = m.state;
+      top.append(dot, name, state);
+      const info = document.createElement("div");
+      info.className = "info";
+      info.textContent = [m.id, m.provider].join(" · ");
+      const spec = document.createElement("div");
+      spec.className = "info";
+      spec.textContent = [m.os, m.cpus && m.cpus + (m.cpus === "1" ? " CPU" : " CPUs"), m.mem && (m.mem >= 1024 ? (m.mem / 1024).toFixed(m.mem % 1024 ? 1 : 0) + " GB" : m.mem + " MB")].filter(Boolean).join(" · ");
+      const dir = document.createElement("div");
+      dir.className = "dir";
+      dir.title = m.dir;
+      dir.textContent = m.dir;
+      const ports = document.createElement("div");
+      ports.className = "ports";
+      for (const f of m.forwards) {
+        const chip = document.createElement("span");
+        chip.className = "port" + (conflicts.has(f.host) ? " clash" : "");
+        const service = SERVICES[f.guest];
+        chip.textContent = (service ? service + " " : "") + f.host + " → " + f.guest;
+        chip.title = f.label + (conflicts.has(f.host) ? " (host port also forwarded by a running machine)" : "");
+        ports.append(chip);
+      }
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      for (const action of actionsFor(m)) {
+        const button = document.createElement("button");
+        button.textContent = action.label;
+        if (action.kind) button.className = action.kind;
+        button.disabled = busy.has(m.id);
+        button.onclick = action.run;
+        actions.append(button);
+      }
+      card.append(top, info);
+      if (spec.textContent) card.append(spec);
+      card.append(dir);
+      if (m.forwards.length) card.append(ports);
+      card.append(actions);
+      list.append(card);
+    }
+  }
+
+  async function refresh() {
+    try {
+      machines = await load();
+      showError("");
+    } catch (error) {
+      showError(error.message);
+    }
+    render();
+  }
+
+  async function schedule() {
+    clearInterval(timer);
+    const seconds = Number(await muxy.settings.get("refreshSeconds")) || 10;
+    timer = setInterval(() => { if (!document.hidden && busy.size === 0) refresh(); }, Math.max(5, seconds) * 1000);
+  }
+
+  document.getElementById("refresh").onclick = refresh;
+  document.getElementById("prune").onclick = async () => {
+    try {
+      await muxy.exec(["vagrant", "global-status", "--prune"], { timeoutMs: 60000 });
+    } catch (error) {
+      showError(error.message);
+    }
+    refresh();
+  };
+  refresh();
+  schedule();
+</script>
