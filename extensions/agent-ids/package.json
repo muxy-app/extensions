@@ -1,0 +1,24 @@
+{
+  "name": "agent-ids",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test test/*.test.js"
+  },
+  "muxy": {
+    "description": "Shows the agent and the conversation ID in each terminal tab. It types nothing.",
+    "marketplace": {
+      "github": "selyafi",
+      "categories": ["ai", "developer-tools"],
+      "icon": "assets/icon.svg",
+      "screenshots": ["assets/screenshot-1.png"]
+    },
+    "permissions": ["tabs:read", "tabs:write", "panes:read", "projects:read", "commands:exec"],
+    "tabTypes": [{ "id": "agents", "title": "Agents", "entry": "page/index.html" }],
+    "commands": [
+      { "id": "show", "title": "Agent IDs: Show agents", "action": { "kind": "openTab", "tabType": "agents" } }
+    ]
+  }
+}
