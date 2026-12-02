@@ -16,6 +16,7 @@ import {
   strip_slash,
 } from "@/shared/paths";
 import { material_icon, stroke_icon } from "@/shared/icons";
+import { current_remote, detect_remote, fs, set_remote, shq } from "@/shared/remote";
 import { ACTIVE_KEY, announce_move, keep_editor, open_file, project_root } from "@/shared/editors";
 import { alert_error, confirm_action, copy_text, error_message, open_externally, reveal_in_finder, toast } from "@/shared/actions";
 import {
@@ -35,6 +36,8 @@ const POINTER_KEY = "muxy.files.pointer-over-panel";
 const MAX_REMEMBERED = 500;
 const LIST_CONCURRENCY = 6;
 const EVENT_FLUSH_MS = 40;
+const FOLLOW_POLL_MS = 2500;
+const REMOTE_REFRESH_MS = 6000;
 const SPRING_LOAD_MS = 650;
 const TYPEAHEAD_RESET_MS = 700;
 
@@ -79,6 +82,9 @@ export class FilesPanel {
     this.loads = new Map();
     this.stale = new Set();
     this.root = null;
+    this.remote = null;
+    this.followKey = "local";
+    this.followTimer = 0;
     this.generation = 0;
     this.status = "loading";
     this.error = null;
@@ -154,8 +160,13 @@ export class FilesPanel {
 
     const sub = (name, fn) => this.disposers.push(muxy.events.subscribe(name, fn));
     sub("file.changed", (payload) => this.onFileChanged(payload));
-    sub("project.switched", () => void this.reload());
-    sub("worktree.switched", () => void this.reload());
+    sub("project.switched", () => void this.follow({ force: true }));
+    sub("worktree.switched", () => void this.follow({ force: true }));
+    for (const name of ["pane.focused", "tab.focused", "tab.updated", "pane.created", "pane.closed"]) {
+      sub(name, () => this.scheduleFollow());
+    }
+    // Terminal titles change when the shell prompts, which isn't always an event.
+    this.followTimer = setInterval(() => void this.follow(), FOLLOW_POLL_MS);
     sub("panel.opened", (payload) => {
       if ((payload?.panelID ?? payload?.panelId ?? payload?.id) === "files") requestAnimationFrame(() => this.focusTree());
     });
@@ -172,7 +183,7 @@ export class FilesPanel {
       watch_key(ACTIVE_KEY, () => this.onActiveEditor()),
     );
 
-    void this.reload();
+    void this.follow({ force: true });
   }
 
   dispose() {
@@ -182,12 +193,61 @@ export class FilesPanel {
     this.list.dispose();
     for (const dispose of this.disposers) dispose?.();
     this.disposers = [];
+    clearInterval(this.followTimer);
+    clearTimeout(this.followDebounce);
     clearTimeout(this.flushTimer);
     clearTimeout(this.memoryTimer);
     clearTimeout(this.springTimer);
     clearTimeout(this.typeahead.timer);
     if (this.rowsFrame) cancelAnimationFrame(this.rowsFrame);
     this.setPointerOver(false);
+  }
+
+  scheduleFollow() {
+    clearTimeout(this.followDebounce);
+    this.followDebounce = setTimeout(() => void this.follow(), 150);
+  }
+
+  /**
+   * Points the tree at where the focused terminal is: the project folder, or
+   * the folder it has reached over SSH. Reloads only when that changed.
+   */
+  async follow({ force = false } = {}) {
+    if (this.following) {
+      this.followAgain = this.followAgain || force;
+      return;
+    }
+    this.following = true;
+    let remote = null;
+    let problem = null;
+    try {
+      remote = await detect_remote();
+    } catch (err) {
+      problem = err;
+    }
+    this.following = false;
+    // A failed probe keeps the current view rather than flipping back to local.
+    if (problem && !force) return;
+    const key = problem ? "local" : remote ? remote.key : "local";
+    const again = this.followAgain;
+    this.followAgain = false;
+    if (force || key !== this.followKey) {
+      this.followKey = key;
+      this.remote = remote;
+      set_remote(remote);
+      await this.reload();
+      if (problem) {
+        this.status = "error";
+        this.error = error_message(problem);
+        this.refreshRows();
+      }
+    } else if (remote && Date.now() - (this.remoteRefreshed ?? 0) > REMOTE_REFRESH_MS) {
+      this.remoteRefreshed = Date.now();
+      this.pendingAll = true;
+      this.git.schedule();
+      if (!this.flushTimer) this.flushTimer = setTimeout(() => this.flushChanges(), EVENT_FLUSH_MS);
+    }
+    if (again) void this.follow({ force: true });
   }
 
   /** Loads the current project from scratch (start, project or worktree switch). */
@@ -217,6 +277,7 @@ export class FilesPanel {
 
     const root = await rootPromise;
     const result = await listing;
+    if (generation !== this.generation) return;
     if (generation !== this.generation) return;
     this.root = root;
     if (result.error) {
@@ -273,7 +334,7 @@ export class FilesPanel {
   list_dir(dir) {
     let pending = this.loads.get(dir);
     if (!pending) {
-      pending = this.limit(() => muxy.files.list(strip_slash(dir)))
+      pending = this.limit(() => fs.list(strip_slash(dir)))
         .then((items) => items.map((item) => entry_from_host(item, dir)))
         .finally(() => this.loads.delete(dir));
       this.loads.set(dir, pending);
@@ -318,7 +379,7 @@ export class FilesPanel {
   // ---- File and git events -------------------------------------------------------
 
   onFileChanged(payload) {
-    if (!this.root || this.status !== "ready") return;
+    if (!this.root || this.status !== "ready" || this.remote) return;
     const rel = changed_rel(payload, this.root);
     if (rel === null) return;
     if (rel === "") {
@@ -930,7 +991,8 @@ export class FilesPanel {
     const text = paths
       .map((path) => {
         const rel = strip_slash(path);
-        return absolute && this.root ? (rel ? `${this.root}/${rel}` : this.root) : rel || ".";
+        const base = this.remote?.root ?? this.root;
+        return absolute && base ? (rel ? `${base}/${rel}` : base) : rel || ".";
       })
       .join("\n");
     void copy_text(text, paths.length === 1 ? "Path copied" : `${paths.length} paths copied`);
@@ -938,6 +1000,12 @@ export class FilesPanel {
 
   openTerminal(dir) {
     const directory = strip_slash(dir);
+    if (this.remote) {
+      const target = directory ? `${this.remote.root}/${directory}` : this.remote.root;
+      const command = ["ssh", ...(this.remote.opts ?? []).map(shq), "-t", shq(this.remote.dest), shq(`cd ${shq(target)} && exec "\$SHELL" -l`)].join(" ");
+      void muxy.tabs.open({ kind: "terminal", command }).catch((err) => toast(error_message(err), "error", "Open in Terminal"));
+      return;
+    }
     void muxy.tabs
       .open(directory ? { kind: "terminal", directory } : { kind: "terminal" })
       .catch((err) => toast(error_message(err), "error", "Open in Terminal"));
@@ -1003,7 +1071,7 @@ export class FilesPanel {
       const parent = parent_of(path);
       if (this.nameTaken(parent, value, path)) return `“${value}” already exists here.`;
       try {
-        await muxy.files.rename(strip_slash(path), value);
+        await fs.rename(strip_slash(path), value);
       } catch (err) {
         return error_message(err);
       }
@@ -1045,10 +1113,10 @@ export class FilesPanel {
       const rel = `${parent}${value}`;
       try {
         // Double-check on disk: never overwrite a file the listing hasn't shown yet.
-        const exists = await muxy.files.stat(rel).then(() => true, () => false);
+        const exists = await fs.stat(rel).then(() => true, () => false);
         if (exists) return `“${value}” already exists here.`;
-        if (kind === "folder") await muxy.files.mkdir(rel);
-        else await muxy.files.write(rel, "");
+        if (kind === "folder") await fs.mkdir(rel);
+        else await fs.write(rel, "");
       } catch (err) {
         return error_message(err);
       }
@@ -1082,7 +1150,7 @@ export class FilesPanel {
     for (let n = 2; this.nameTaken(parent, name); n += 1) name = `${stem} copy ${n}${ext}`;
     const dest = `${parent}${name}`;
     try {
-      const res = await muxy.exec(["cp", "-R", strip_slash(path), dest]);
+      const res = await fs.run(["cp", "-R", strip_slash(path), dest]);
       if (res.exitCode !== 0) throw new Error(res.stderr.trim() || `cp exited with ${res.exitCode}`);
     } catch (err) {
       return alert_error("Duplicate", err);
@@ -1099,15 +1167,25 @@ export class FilesPanel {
     const targets = paths.filter((path) => !paths.some((other) => other !== path && other.endsWith("/") && is_within(path, other)));
     if (targets.length === 0) return;
     const label = targets.length === 1 ? `“${basename(targets[0])}”` : `${targets.length} items`;
-    const ok = await confirm_action({
-      title: `Move ${label} to the Trash?`,
-      message: "You can restore items from the Trash.",
-      confirmLabel: "Move to Trash",
-      critical: true,
-    });
+    const remote = current_remote();
+    const ok = await confirm_action(
+      remote
+        ? {
+            title: `Permanently delete ${label} on ${remote.dest}?`,
+            message: "Remote files are deleted right away, not moved to a Trash. This can’t be undone.",
+            confirmLabel: "Delete",
+            critical: true,
+          }
+        : {
+            title: `Move ${label} to the Trash?`,
+            message: "You can restore items from the Trash.",
+            confirmLabel: "Move to Trash",
+            critical: true,
+          },
+    );
     if (!ok) return this.focusTree();
     try {
-      await muxy.files.delete(targets.map(strip_slash));
+      await fs.delete(targets.map(strip_slash));
     } catch (err) {
       await alert_error("Delete", err);
       return this.focusTree();
@@ -1141,7 +1219,7 @@ export class FilesPanel {
       }
     }
     try {
-      await muxy.files.move(sources.map(strip_slash), strip_slash(target));
+      await fs.move(sources.map(strip_slash), strip_slash(target));
     } catch (err) {
       return alert_error("Move", err);
     }
@@ -1180,7 +1258,7 @@ export class FilesPanel {
       const dt = event.dataTransfer;
       dt.effectAllowed = "copyMove";
       dt.setData(DRAG_TYPE, paths.join("\n"));
-      if (this.root) {
+      if (this.root && !this.remote) {
         const abs = paths.map((path) => `${this.root}/${strip_slash(path)}`);
         dt.setData("text/uri-list", abs.map((p) => `file://${p.split("/").map(encodeURIComponent).join("/")}`).join("\r\n"));
         dt.setData("text/plain", abs.join("\n"));

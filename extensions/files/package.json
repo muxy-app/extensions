@@ -1,6 +1,6 @@
 {
   "name": "files",
-  "version": "2.0.5",
+  "version": "2.0.6",
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/copy-build-assets.mjs",
@@ -68,6 +68,7 @@
     "permissions": [
       "files:read",
       "files:write",
+      "panes:read",
       "panels:write",
       "tabs:write",
       "commands:exec",
@@ -78,7 +79,12 @@
       "file.changed",
       "worktree.switched",
       "project.switched",
-      "panel.opened"
+      "panel.opened",
+      "pane.focused",
+      "tab.focused",
+      "tab.updated",
+      "pane.created",
+      "pane.closed"
     ],
     "panels": [
       {

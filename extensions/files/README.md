@@ -90,3 +90,18 @@ Focus lands in the tree when the panel opens (or click any row), then:
 rows onto a folder to move them (hovering a closed folder opens it), or into a
 terminal to paste their paths. Right-click for New File, New Folder, Rename,
 Duplicate, Copy Path, Reveal in Finder, Open in Terminal, and Delete.
+
+## Files over SSH
+
+When the focused terminal is in an `ssh` session, the tree shows the **server's**
+files instead of the local project, and follows the terminal as you `cd`.
+
+- The host comes from the terminal's title (`user@host: ~/dir`) matched with the
+  local `ssh` process; the folder comes from the title, or the prompt on screen,
+  or falls back to the server's home folder.
+- Browsing, editing, saving, create, rename, move, duplicate and delete all run
+  through `ssh`, so they need key-based (non-interactive) login. A shared
+  `ControlMaster` connection keeps it fast.
+- Deleting on a server is permanent: there is no Trash.
+- Reveal in Finder, Open with Default App, Go to File and Find in Files stay
+  local-only for now.

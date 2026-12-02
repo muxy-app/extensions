@@ -1,4 +1,5 @@
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { fs } from "@/shared/remote";
 import { read_binary_bytes } from "./binary-data";
 import { error_message } from "@/shared/actions";
 import { format_file_size } from "./file-size";
@@ -268,7 +269,7 @@ export class PdfViewer {
 
   async addFileSize(slot) {
     try {
-      const stat = await muxy.files.stat(this.filePath);
+      const stat = await fs.stat(this.filePath);
       if (this.disposed) return;
       const label = format_file_size(stat?.size);
       if (label) slot.textContent = label;

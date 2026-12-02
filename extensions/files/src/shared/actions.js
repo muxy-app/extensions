@@ -1,4 +1,11 @@
 import { strip_slash } from "@/shared/paths";
+import { current_remote } from "@/shared/remote";
+
+function local_only(what) {
+  if (!current_remote()) return false;
+  toast(`${what} isn’t available for files on a remote server.`, "info");
+  return true;
+}
 
 export function error_message(err) {
   if (err instanceof Error) return err.message;
@@ -34,11 +41,13 @@ export async function confirm_action({ title, message, confirmLabel, critical = 
 
 // `exec` runs in the project folder, so project-relative paths work as-is.
 export function reveal_in_finder(paths) {
+  if (local_only("Reveal in Finder")) return;
   const list = (Array.isArray(paths) ? paths : [paths]).map((path) => strip_slash(path) || ".");
   if (list.length > 0) void muxy.exec(["open", "-R", ...list]).catch(() => undefined);
 }
 
 export function open_externally(path) {
+  if (local_only("Open with Default App")) return;
   void muxy.exec(["open", strip_slash(path) || "."]).catch(() => undefined);
 }
 
