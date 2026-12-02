@@ -4,16 +4,18 @@
 import "@/shared/base.css";
 import "./editor.css";
 import { read_string, remove_key, watch_key } from "@/shared/prefs";
+import { fs, set_remote } from "@/shared/remote";
 import { is_binary_kind, kind_of } from "./kinds";
 import { EditorApp } from "./app";
 
 const POINTER_KEY = "muxy.files.pointer-over-panel";
 
 const root = document.getElementById("root");
+set_remote(muxy.data?.remote ?? null);
 if (root) {
   const path = muxy.data?.filePath || null;
   const kind = kind_of(path);
-  const firstRead = path && !is_binary_kind(kind) ? { path, promise: muxy.files.read(path) } : null;
+  const firstRead = path && !is_binary_kind(kind) ? { path, promise: fs.read(path) } : null;
   // Swallow an early rejection here; the app reports it when it awaits the read.
   firstRead?.promise.catch(() => undefined);
   if (kind === "markdown") void import("./viewers/markdown-editor");
