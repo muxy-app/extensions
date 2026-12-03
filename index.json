@@ -56,7 +56,7 @@
         "ai"
       ],
       "official": false,
-      "downloads": 11,
+      "downloads": 12,
       "published_at": "2026-11-26T20:23:56Z",
       "sha256": "bf1f4ba93d943d939a796d26119d0847c2e9f9148b2fef37e685b30d382500e3",
       "size": 429709,
@@ -331,7 +331,7 @@
         "explorer"
       ],
       "official": true,
-      "downloads": 126,
+      "downloads": 135,
       "published_at": "2026-11-30T18:02:05Z",
       "sha256": "4bee6dee664e11408c9ea52fdb88c40c3d90b4713d8587bbc6835de57f8d3c9c",
       "size": 28135664,
@@ -408,7 +408,7 @@
         "source-control"
       ],
       "official": true,
-      "downloads": 55,
+      "downloads": 63,
       "published_at": "2026-11-26T20:24:41Z",
       "sha256": "9f1323ed2611dc2afe28b2f66d3ef3c42a78a46d992ac91f252d7cb67b61bdc1",
       "size": 12074452,
@@ -635,7 +635,7 @@
         "localization"
       ],
       "official": false,
-      "downloads": 11,
+      "downloads": 12,
       "published_at": "2026-11-26T20:25:05Z",
       "sha256": "e220f60b9e03f54467a3e4444d1adf423c5855c38274fd50f72a5226c98560ef",
       "size": 1106337,
@@ -976,7 +976,7 @@
         "xcode"
       ],
       "official": false,
-      "downloads": 1,
+      "downloads": 2,
       "published_at": "2026-11-26T20:25:45Z",
       "sha256": "725824a6f4c5eee986ab7bb577a9899210b6c2c1fc1e530a8014245614b6728d",
       "size": 856610,
@@ -1043,7 +1043,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 4,
+      "downloads": 5,
       "published_at": "2026-11-26T20:25:53Z",
       "sha256": "fa6dadc9e14262cbe14b871367b29956152b84382b968e92417c3961ec357eb6",
       "size": 454464,
@@ -1116,6 +1116,38 @@
       "icon_url": "https://github.com/muxy-app/extensions/releases/download/todos%401.1.0/icon.svg",
       "screenshot_urls": [
         "https://github.com/muxy-app/extensions/releases/download/todos%401.1.0/screenshot-1.png"
+      ]
+    },
+    {
+      "name": "vagrant",
+      "description": "Monitor and control your Vagrant machines running in VirtualBox",
+      "version": "0.2.0",
+      "permissions": [
+        "panels:write",
+        "commands:exec",
+        "notifications:write",
+        "tabs:write",
+        "storage:read",
+        "storage:write"
+      ],
+      "author": {
+        "name": "Ton Machielsen",
+        "github": null
+      },
+      "homepage": null,
+      "repository": null,
+      "categories": [
+        "productivity"
+      ],
+      "official": false,
+      "downloads": 0,
+      "published_at": "2026-12-03T16:49:01Z",
+      "sha256": "9c12d07461cc166ad42d06c697a18376af8b036bcfaa0d030e67137490273b19",
+      "size": 305562,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/vagrant%400.2.0/vagrant-0.2.0.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/vagrant%400.2.0/icon.png",
+      "screenshot_urls": [
+        "https://github.com/muxy-app/extensions/releases/download/vagrant%400.2.0/screenshot-1.png"
       ]
     },
     {
