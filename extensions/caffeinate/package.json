@@ -1,0 +1,34 @@
+{
+  "$schema": "https://raw.githubusercontent.com/muxy-app/muxy/main/docs/extensions/schema/manifest.schema.json",
+  "name": "caffeinate",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "muxy": {
+    "description": "Keep your Mac awake from Muxy's top bar — for 5 minutes to 24 hours, until Muxy quits, or while AI agents like Claude, Codex or Cursor are working. macOS only: uses the built-in `caffeinate` command.",
+    "permissions": ["panels:write", "commands:exec", "storage:read", "storage:write", "agents:read", "notifications:write", "system:open"],
+    "events": ["agent.status"],
+    "background": "background.js",
+    "popovers": [{ "id": "menu", "entry": "menu.html", "width": 240, "height": 190 }],
+    "commands": [
+      { "id": "open-menu", "title": "Caffeinate: Menu", "action": { "kind": "openPopover", "popover": "menu" } },
+      { "id": "while-app", "title": "Caffeinate: Keep awake until Muxy quits" },
+      { "id": "while-agents", "title": "Caffeinate: Keep awake while agents work" },
+      { "id": "end-session", "title": "Caffeinate: End current session" }
+    ],
+    "topbarItems": [
+      { "id": "caffeinate", "icon": "cup.and.saucer", "command": "open-menu", "tooltip": "Caffeinate" }
+    ],
+    "marketplace": {
+      "author": "Sandip Mane",
+      "github": "sandip-mane",
+      "repository": "https://github.com/sandip-mane/muxy-caffeinate",
+      "categories": ["productivity"],
+      "icon": "icon.svg",
+      "screenshots": ["screenshots/menu.png"]
+    }
+  }
+}

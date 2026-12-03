@@ -1,0 +1,360 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    background: var(--muxy-surface-solid);
+    color: var(--muxy-foreground);
+    font: 13px -apple-system, BlinkMacSystemFont, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+    overflow: hidden;
+  }
+  #menu { width: 240px; padding: 6px; }
+  .section { padding: 6px 8px 4px; font-size: 12px; color: var(--muxy-foreground-muted); }
+  .separator { height: 1px; margin: 6px -6px; background: var(--muxy-border); }
+  .row {
+    display: flex; align-items: center; gap: 8px;
+    height: 28px; padding: 0 8px; border-radius: 6px;
+  }
+  .row.item:hover { background: var(--muxy-hover); }
+  .row.nested { padding-left: 32px; }
+  .row .label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .trail { color: var(--muxy-foreground-muted); display: flex; }
+  svg { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .row .icon { color: var(--muxy-foreground-muted); display: flex; }
+  .status { display: flex; gap: 8px; padding: 6px 8px; }
+  .status .icon { color: var(--muxy-foreground); display: flex; padding-top: 1px; }
+  .coffee { fill: #8b5a2b; stroke: none; }
+  .status .primary { font-weight: 500; }
+  .status .secondary { font-size: 12px; color: var(--muxy-foreground-muted); margin-top: 2px; }
+  .box {
+    width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--muxy-foreground-muted);
+    display: flex; align-items: center; justify-content: center; margin: 0 1px;
+  }
+  .box.on { background: var(--muxy-accent); border-color: var(--muxy-accent); color: var(--muxy-accent-foreground); }
+  .box svg { width: 10px; height: 10px; stroke-width: 2.5; }
+  .danger .icon, .danger { color: var(--muxy-diff-remove); }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 2px 2px 4px; }
+  .chip {
+    height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+    background: var(--muxy-surface); font-variant-numeric: tabular-nums;
+  }
+  .chip:hover { background: var(--muxy-accent); color: var(--muxy-accent-foreground); }
+  .chip.selected { box-shadow: inset 0 0 0 1.5px var(--muxy-accent); }
+  .row.tall { height: auto; padding-top: 5px; padding-bottom: 5px; }
+  .row .sub { font-size: 12px; color: var(--muxy-foreground-muted); margin-top: 1px; }
+  .hint { padding: 2px 8px 6px 32px; font-size: 12px; color: var(--muxy-foreground-muted); }
+</style>
+</head>
+<body>
+<div id="menu"></div>
+<script>
+  const ICONS = {
+    cup: '<path class="coffee" d="M4.75 8.5h9.5V11a4.25 4.25 0 0 1-4.25 4.25H9A4.25 4.25 0 0 1 4.75 11V8.5Z"/><path d="M4 6h11v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V6Z"/><path d="M15 8h1.5a2.5 2.5 0 0 1 0 5H15"/><path d="M3 19h14"/>',
+    timer: '<circle cx="10" cy="11" r="6.5"/><path d="M10 7.5V11l2 1.5"/><path d="M8 2.5h4"/>',
+    clock: '<circle cx="10" cy="10" r="7"/><path d="M10 6v4h3"/>',
+    app: '<rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="m6 8.5 2.5 2-2.5 2"/><path d="M10.5 12.5H14"/>',
+    sparkles: '<path d="M8 3.5 9.3 7a2 2 0 0 0 1.2 1.2L14 9.5l-3.5 1.3A2 2 0 0 0 9.3 12L8 15.5 6.7 12a2 2 0 0 0-1.2-1.2L2 9.5l3.5-1.3A2 2 0 0 0 6.7 7L8 3.5Z"/><path d="M15 2.5v3M13.5 4h3"/>',
+    chevron: '<path d="m8 5 5 5-5 5"/>',
+    back: '<path d="m12 5-5 5 5 5"/>',
+    check: '<path d="m4 10 4 4 8-8"/>',
+    play: '<path d="M6.5 4.5v11l9-5.5-9-5.5Z"/>',
+    gear: '<circle cx="10" cy="10" r="2.5"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/>',
+    feedback: '<path d="M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H8l-3.5 3v-3H4A1.5 1.5 0 0 1 2.5 13V6A1.5 1.5 0 0 1 4 4.5Z"/><path d="M6.5 8.5h7M6.5 11h4.5"/>',
+    external: '<path d="M8 4.5H5.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V12"/><path d="M11.5 4.5h4v4M15.5 4.5 9.5 10.5"/>',
+    power: '<path d="M10 3v6.5"/><path d="M6.2 5.5a6 6 0 1 0 7.6 0"/>',
+  };
+  const DURATIONS = {
+    minutes: { title: "Minutes", unit: 60, suffix: "min", values: [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55] },
+    hours: { title: "Hours", unit: 3600, suffix: "hr", values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 24] },
+  };
+
+  const menuEl = document.getElementById("menu");
+  const BASE_WIDTH = 240;
+  // Muxy multiplies popover sizes by its UI scale but doesn't zoom the page.
+  const uiScale = muxy.popover && window.innerWidth > 0 ? window.innerWidth / BASE_WIDTH : 1;
+  menuEl.style.zoom = String(uiScale);
+  const BUFFERS = [0, 30, 60, 120, 300, 600];
+  const ISSUES_URL = "https://github.com/sandip-mane/muxy-caffeinate/issues";
+  let state = {
+    session: null,
+    agents: { busy: 0, graceEndsAt: null },
+    settings: { defaultSession: "hours:1", startOnLaunch: false, agentBuffer: 60, notify: true },
+    supported: true,
+  };
+  let view = "main";
+
+  const request = (payload) => muxy.events.emit("extension.request", payload);
+  const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+  function duration(ms) {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    if (h > 0) return `${h}h ${m}m`;
+    if (m > 0) return `${m}m ${String(s).padStart(2, "0")}s`;
+    return `${s}s`;
+  }
+
+  function svg(name) {
+    return `<svg viewBox="0 0 20 20">${ICONS[name]}</svg>`;
+  }
+
+  function el(tag, cls, html) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (html != null) node.innerHTML = html;
+    return node;
+  }
+
+  function row({ icon, label, trail, onClick, cls = "" }) {
+    const node = el("div", `row item ${cls}`);
+    node.append(el("span", "icon", icon ? svg(icon) : ""), el("span", "label"));
+    node.querySelector(".label").textContent = label;
+    if (trail) node.append(el("span", "trail", trail));
+    node.onclick = onClick;
+    return node;
+  }
+
+  function sessionLabel(value) {
+    const [kind, amount] = value.split(":");
+    if (kind === "minutes") return plural(Number(amount), "minute");
+    if (kind === "hours") return plural(Number(amount), "hour");
+    return kind === "app" ? "Until Muxy quits" : "While agents work";
+  }
+
+  function bufferLabel(seconds) {
+    if (seconds === 0) return "Off";
+    if (seconds < 60) return `${seconds} seconds`;
+    return plural(seconds / 60, "minute");
+  }
+
+  function valueRow({ icon, label, value, onClick }) {
+    const node = row({ icon, label, trail: svg("chevron"), onClick, cls: "tall" });
+    const sub = el("div", "sub");
+    sub.textContent = value;
+    node.querySelector(".label").append(sub);
+    return node;
+  }
+
+  function checkbox({ label, checked, onClick, cls }) {
+    const node = row({ label, cls, onClick });
+    node.querySelector(".icon").replaceWith(el("span", `box ${checked ? "on" : ""}`, checked ? svg("check") : ""));
+    return node;
+  }
+
+  function backRow(title, target) {
+    return [row({ icon: "back", label: title, onClick: () => go(target) }), el("div", "separator")];
+  }
+
+  function sessionText(session) {
+    if (session.mode === "timer") {
+      return [`${duration(session.endsAt - Date.now())} remaining`, `${session.label} · until ${clock(session.endsAt)}`];
+    }
+    if (session.mode === "app") return ["Until Muxy quits", `Started at ${clock(session.startedAt)}`];
+
+    const { busy, graceEndsAt } = state.agents;
+    if (busy > 0) return [`${plural(busy, "agent")} working`, "Keeping your Mac awake"];
+    if (graceEndsAt) return ["Agents idle", `Sleep allowed in ${duration(graceEndsAt - Date.now())}`];
+    return ["Agents idle", "Your Mac may sleep until one starts"];
+  }
+
+  function renderMain() {
+    const { session } = state;
+    if (session) {
+      const [primary, secondary] = sessionText(session);
+      const status = el("div", "status", `<span class="icon">${svg("cup")}</span><div><div class="primary"></div><div class="secondary"></div></div>`);
+      status.querySelector(".primary").textContent = primary;
+      status.querySelector(".secondary").textContent = secondary;
+
+      const toggle = checkbox({
+        label: "Allow display sleep",
+        cls: "nested",
+        checked: session.allowDisplaySleep,
+        onClick: () => request({ type: "displaySleep", allow: !session.allowDisplaySleep }),
+      });
+
+      menuEl.append(
+        status,
+        toggle,
+        row({ icon: "power", label: "End session", cls: "danger nested", onClick: () => request({ type: "end" }) }),
+        el("div", "separator"),
+      );
+    }
+
+    const active = (mode) => (session?.mode === mode ? svg("check") : "");
+    menuEl.append(
+      el("div", "section", session ? "Start new session" : "Keep awake"),
+      row({ icon: "timer", label: "Minutes", trail: svg("chevron"), onClick: () => go("minutes") }),
+      row({ icon: "clock", label: "Hours", trail: svg("chevron"), onClick: () => go("hours") }),
+      el("div", "separator"),
+      row({ icon: "app", label: "Until Muxy quits", trail: active("app"), onClick: () => start("app", "Until Muxy quits") }),
+      row({ icon: "sparkles", label: "While agents work", trail: active("agents"), onClick: () => start("agents", "While agents work") }),
+      el("div", "separator"),
+      row({ icon: "gear", label: "Settings", trail: svg("chevron"), onClick: () => go("settings") }),
+    );
+  }
+
+  function saveSettings(patch) {
+    state.settings = { ...state.settings, ...patch };
+    request({ type: "settings", patch });
+    render();
+  }
+
+  function renderSettings() {
+    const { settings } = state;
+    menuEl.append(
+      ...backRow("Settings", "main"),
+      valueRow({
+        icon: "play",
+        label: "Default session",
+        value: sessionLabel(settings.defaultSession),
+        onClick: () => go("defaultSession"),
+      }),
+      checkbox({
+        label: "Start when Muxy opens",
+        cls: "nested",
+        checked: settings.startOnLaunch,
+        onClick: () => saveSettings({ startOnLaunch: !settings.startOnLaunch }),
+      }),
+      valueRow({
+        icon: "sparkles",
+        label: "Agent idle buffer",
+        value: bufferLabel(settings.agentBuffer),
+        onClick: () => go("buffer"),
+      }),
+      el("div", "hint", "How long to stay awake after all agents go idle"),
+      el("div", "separator"),
+      checkbox({
+        label: "Notify when sessions end",
+        checked: settings.notify,
+        onClick: () => saveSettings({ notify: !settings.notify }),
+      }),
+      el("div", "separator"),
+      feedbackRow(),
+    );
+  }
+
+  function feedbackRow() {
+    const node = row({
+      icon: "feedback",
+      label: "Send feedback",
+      trail: svg("external"),
+      cls: "tall",
+      onClick: () => {
+        muxy.app.openExternal(ISSUES_URL);
+        muxy.popover?.close();
+      },
+    });
+    const sub = el("div", "sub");
+    sub.textContent = "Bugs and feature requests";
+    node.querySelector(".label").append(sub);
+    return node;
+  }
+
+  function renderDefaultSession() {
+    const current = state.settings.defaultSession;
+    const pick = (value) => {
+      saveSettings({ defaultSession: value });
+      go("settings");
+    };
+    menuEl.append(...backRow("Default session", "settings"));
+    for (const [key, spec] of Object.entries(DURATIONS)) {
+      const grid = el("div", "grid");
+      for (const n of spec.values) {
+        const value = `${key}:${n}`;
+        const chip = el("div", `chip ${value === current ? "selected" : ""}`);
+        chip.textContent = `${n} ${spec.suffix}`;
+        chip.onclick = () => pick(value);
+        grid.append(chip);
+      }
+      menuEl.append(el("div", "section", spec.title), grid);
+    }
+    const choice = (icon, value) =>
+      row({ icon, label: sessionLabel(value), trail: value === current ? svg("check") : "", onClick: () => pick(value) });
+    menuEl.append(el("div", "separator"), choice("app", "app"), choice("sparkles", "agents"));
+  }
+
+  function renderBuffer() {
+    const current = state.settings.agentBuffer;
+    menuEl.append(...backRow("Agent idle buffer", "settings"));
+    for (const seconds of BUFFERS) {
+      menuEl.append(
+        row({
+          label: bufferLabel(seconds),
+          trail: seconds === current ? svg("check") : "",
+          onClick: () => {
+            saveSettings({ agentBuffer: seconds });
+            go("settings");
+          },
+        }),
+      );
+    }
+  }
+
+  function renderDurations(key) {
+    const spec = DURATIONS[key];
+    const grid = el("div", "grid");
+    for (const n of spec.values) {
+      const chip = el("div", "chip");
+      chip.textContent = `${n} ${spec.suffix}`;
+      chip.onclick = () => start("timer", plural(n, spec.title.toLowerCase().slice(0, -1)), n * spec.unit);
+      grid.append(chip);
+    }
+    menuEl.append(...backRow(spec.title, "main"), grid);
+  }
+
+  function renderUnsupported() {
+    const status = el("div", "status", `<span class="icon">${svg("cup")}</span><div><div class="primary"></div><div class="secondary"></div></div>`);
+    status.querySelector(".primary").textContent = "Coming soon to this platform";
+    status.querySelector(".secondary").textContent = "Caffeinate only works on macOS for now. Support for other platforms is on the way.";
+    menuEl.append(status, el("div", "separator"), feedbackRow());
+  }
+
+  function render() {
+    menuEl.replaceChildren();
+    if (!state.supported) renderUnsupported();
+    else if (view === "main") renderMain();
+    else if (view === "settings") renderSettings();
+    else if (view === "defaultSession") renderDefaultSession();
+    else if (view === "buffer") renderBuffer();
+    else renderDurations(view);
+    muxy.popover?.resize(BASE_WIDTH, Math.ceil(menuEl.getBoundingClientRect().height / uiScale));
+  }
+
+  function go(next) {
+    view = next;
+    render();
+  }
+
+  function start(mode, label, seconds) {
+    request({ type: "start", mode, label, seconds });
+    muxy.popover?.close();
+  }
+
+  muxy.events.subscribe("extension.state", (next) => {
+    state = { ...state, ...next };
+    render();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (view === "defaultSession" || view === "buffer") go("settings");
+    else if (view !== "main") go("main");
+    else muxy.popover?.close();
+  });
+  setInterval(() => {
+    if (state.session && view === "main") render();
+  }, 1000);
+
+  render();
+  request({ type: "sync" });
+</script>
+</body>
+</html>
