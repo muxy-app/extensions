@@ -14,7 +14,7 @@ globalThis.muxy = {
   },
 };
 
-const { fs, set_remote, parse_prompt, parse_ssh_command } = await import("@/shared/remote");
+const { fs, set_remote, current_remote, detect_remote, parse_prompt, parse_ssh_command } = await import("@/shared/remote");
 
 const root = mkdtempSync(join(tmpdir(), "files-remote-"));
 mkdirSync(join(root, "src"));
@@ -60,6 +60,29 @@ test("parsers", () => {
   assert.equal(parse_ssh_command("ssh db1 top"), null);
   assert.equal(parse_ssh_command("ssh -N -L 1:2:3 db1"), null);
   assert.equal(parse_ssh_command("sshd: foo"), null);
+  assert.deepEqual(parse_ssh_command("ssh ton@db1 -p 2222"), { dest: "ton@db1", opts: ["-p", "2222"] });
+  assert.equal(parse_ssh_command("ssh ton@db1 -p 2222 uptime"), null);
+  assert.equal(parse_ssh_command("ssh -G db1"), null);
+});
+
+test("an SSH session is never guessed for a title that names another host", async () => {
+  const saved = { exec: globalThis.muxy.exec, panes: globalThis.muxy.panes };
+  const remoteBefore = current_remote();
+  globalThis.muxy.panes = { list: async () => [{ id: "p1", title: "vim: ~/notes", isFocused: true }] };
+  globalThis.muxy.exec = async (argv) => {
+    const out = (stdout) => ({ stdout, stderr: "", exitCode: 0, timedOut: false, truncated: false });
+    if (argv?.shell?.startsWith("ps ")) return out("-zsh\n/usr/bin/ssh ton@10.0.0.5\n");
+    if (argv[0] === "hostname") return out("laptop\n");
+    if (argv[0] === "ssh" && argv[1] === "-G") return out("hostname 10.0.0.5\n");
+    if (argv[0] === "ssh" && argv.at(-1).includes("hostname")) return out("web-01\n");
+    throw new Error(`unexpected exec ${JSON.stringify(argv)}`);
+  };
+  try {
+    assert.equal(await detect_remote(), null);
+  } finally {
+    Object.assign(globalThis.muxy, saved);
+    set_remote(remoteBefore);
+  }
 });
 
 test("download streams a remote file to a local path", async () => {
@@ -78,6 +101,16 @@ test("download streams a remote file to a local path", async () => {
     await fs.download("dl.txt", dest);
     assert.equal(readFileSync(dest, "utf8"), "payload ✓");
     await assert.rejects(fs.download("missing.txt", join(root, "nope.bin")));
+    // The remote the file was picked on is used even after the tree moved on.
+    const picked = current_remote();
+    set_remote(null);
+    try {
+      await fs.download("dl.txt", join(root, "again.bin"), picked);
+      assert.equal(readFileSync(join(root, "again.bin"), "utf8"), "payload ✓");
+      await assert.rejects(fs.download("dl.txt", join(root, "local.bin")), /remote server/);
+    } finally {
+      set_remote(picked);
+    }
     assert.ok(!existsSync(join(root, "nope.bin")));
     assert.ok(!existsSync(join(root, "nope.bin.muxy-part")));
   } finally {

@@ -167,9 +167,11 @@ the session.
   host is permanent: there is no Trash.
 - Right-click a file and choose **Download…** to save it to this computer.
   Muxy asks for a folder; the file keeps its name, and you are asked before
-  an existing file is replaced. Files of any size can be downloaded.
-- Remote files open with a 5 MiB limit, and file-change events aren't
+  an existing file is replaced. There is no size limit, but a download that
+  takes longer than five minutes is cancelled.
+- Remote files open with a 3 MB limit, and file-change events aren't
   available: the tree refreshes every few seconds instead.
+- Go to File and Find in Files still search the project on this computer.
 
 ## Keyboard (file tree)
 

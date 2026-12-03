@@ -35,7 +35,9 @@ const SSH_BASE = [
   "-o", "ConnectTimeout=10",
   "-o", "LogLevel=ERROR",
   "-o", "ControlMaster=auto",
-  "-o", "ControlPath=/tmp/muxy-files-%C",
+  // In ~/.ssh, not the shared /tmp: %C doesn't include the local user, so
+  // another account could plant a socket there first.
+  "-o", "ControlPath=~/.ssh/muxy-files-%C",
   "-o", "ControlPersist=300",
 ];
 
@@ -78,7 +80,9 @@ function text_to_b64(text) {
   return btoa(binary);
 }
 
-const MAX_BYTES = 5 * 1024 * 1024;
+// `muxy.exec` caps output at 4 MiB, and base64 (with its line breaks) grows a
+// file by about 35%.
+const MAX_BYTES = 3_000_000;
 
 const remote_fs = {
   async list(remote, path) {
@@ -105,7 +109,7 @@ done`,
     const rel = strip_slash(path);
     const res = await rsh_ok(
       remote,
-      `${CD}f=$1; [ -f "$f" ] || { echo "Not a file: $f" >&2; exit 1; }; s=$(wc -c < "$f"); [ "$s" -le ${MAX_BYTES} ] || { echo "File is larger than 5 MiB" >&2; exit 2; }; base64 < "$f"`,
+      `${CD}f=$1; [ -f "$f" ] || { echo "Not a file: $f" >&2; exit 1; }; s=$(wc -c < "$f"); [ "$s" -le ${MAX_BYTES} ] || { echo "File is larger than 3 MB" >&2; exit 2; }; base64 < "$f"`,
       [remote.root, rel],
     );
     if (res.truncated) throw new Error("File is too large to open over SSH");
@@ -184,7 +188,11 @@ done`,
       env: { MUXY_DL_DEST: localPath },
       timeoutMs: 300000,
     });
-    if (res.timedOut) throw new Error(`Timed out downloading from ${remote.dest}`);
+    if (res.timedOut) {
+      // The shell was killed before it could clean up after itself.
+      await muxy.exec(["rm", "-f", "--", `${localPath}.muxy-part`]).catch(() => undefined);
+      throw new Error(`Timed out downloading from ${remote.dest}`);
+    }
     if (res.exitCode !== 0) throw fail(res, `Download failed (ssh exited with ${res.exitCode})`);
   },
 
@@ -240,7 +248,11 @@ export const fs = {
   delete: (paths) => (current ? remote_fs.delete(current, paths) : muxy.files.delete(paths)),
   /** Runs argv in the project folder, or in the remote folder. */
   run: (argv, options) => (current ? remote_fs.run(current, argv, options) : muxy.exec(argv, options)),
-  download: (path, localPath) => remote_fs.download(current, path, localPath),
+  /** `remote` is the one the file was picked on: the tree may have moved on since. */
+  download: (path, localPath, remote = current) => {
+    if (!remote) return Promise.reject(new Error("Download only works for files on a remote server"));
+    return remote_fs.download(remote, path, localPath);
+  },
   readBase64: (path) => (current ? remote_fs.readBase64(current, path) : null),
   gitStatus: () => (current ? remote_fs.gitStatus(current) : muxy.git.status({ local: true })),
 };
@@ -270,13 +282,16 @@ export function parse_ssh_command(command) {
   let dest = null;
   for (let i = 1; i < words.length; i += 1) {
     const word = words[i];
-    if (dest !== null) return null; // a remote command: not an interactive login
-    if (!word.startsWith("-") || word === "-") {
+    const option = word.startsWith("-") && word !== "-";
+    // ssh reads options after the destination too (`ssh host -p 22`); anything
+    // else there is a remote command: not an interactive login.
+    if (dest !== null && !option) return null;
+    if (!option) {
       dest = word;
       continue;
     }
     const flag = word[1];
-    if (flag === "N" || flag === "W" || flag === "O" || flag === "f" || flag === "M") return null;
+    if ("NWOfMGQV".includes(flag)) return null;
     if (WITH_ARG.has(flag)) {
       const value = word.length > 2 ? word.slice(2) : words[(i += 1)];
       if (value === undefined) return null;
@@ -305,7 +320,9 @@ async function local_host() {
 
 async function ssh_sessions() {
   try {
-    const res = await muxy.exec(["ps", "-axo", "command="]);
+    // Only this user's processes: options are reused, and another account's
+    // `-o ProxyCommand=…` would otherwise run as this user.
+    const res = await muxy.exec({ shell: 'ps -o command= -U "$(id -u)"' });
     return res.stdout.split("\n").map(parse_ssh_command).filter((s) => s && !s.opts.some((o) => o.includes("muxy-files")));
   } catch {
     return [];
@@ -326,6 +343,21 @@ async function resolve_host(session) {
   }
 }
 
+// The remote's own hostname per session, cached briefly: asked over ssh.
+const REMOTE_NAME_MS = 30000;
+const remoteNames = new Map();
+
+function remote_hostname(session) {
+  const key = [session.dest, ...session.opts].join("\0");
+  const hit = remoteNames.get(key);
+  if (hit && Date.now() - hit.at < REMOTE_NAME_MS) return hit.name;
+  const name = rsh_ok(session, "hostname")
+    .then((res) => short(res.stdout.trim()) || null)
+    .catch(() => null);
+  remoteNames.set(key, { name, at: Date.now() });
+  return name;
+}
+
 async function match_session(sessions, host) {
   const wanted = short(host);
   const direct = sessions.find((s) => short(dest_host(s.dest)) === wanted);
@@ -334,7 +366,12 @@ async function match_session(sessions, host) {
     const hostname = await resolve_host(session);
     if (hostname && short(hostname) === wanted) return session;
   }
-  return sessions.length === 1 ? sessions[0] : null;
+  // An alias to an IP, say: ask each host its name. Never guess: a local title
+  // like `vim: ~/x`, or a second hop from a jump host, must not pick a session.
+  for (const session of sessions) {
+    if ((await remote_hostname(session)) === wanted) return session;
+  }
+  return null;
 }
 
 async function pane_path(pane, title) {

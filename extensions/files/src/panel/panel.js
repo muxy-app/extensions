@@ -1321,7 +1321,7 @@ export class FilesPanel {
         if (choice !== "Replace") return;
       }
       toast(`Downloading ${name}…`, "info", "Download");
-      await fs.download(entry.path, target);
+      await fs.download(entry.path, target, remote);
       toast(`Saved to ${target}`, "info", "Download");
     } catch (err) {
       toast(error_message(err), "error", "Download");
