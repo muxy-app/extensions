@@ -1,0 +1,493 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px -apple-system, system-ui, sans-serif; background: var(--muxy-background); color: var(--muxy-foreground); }
+  header { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--muxy-border); }
+  .row { display: flex; align-items: center; gap: 6px; }
+  .row h1 { font-size: 13px; margin: 0; flex: 1; }
+  .meta { color: var(--muxy-foreground-muted); font-size: 11px; }
+  select, input { font: inherit; font-size: 12px; color: var(--muxy-foreground); background: var(--muxy-surface); border: 1px solid var(--muxy-border); border-radius: 6px; padding: 3px 6px; min-width: 0; }
+  select { flex: 1; }
+  input { flex: 1; }
+  .tabs { display: flex; gap: 4px; }
+  .tabs button.active { background: var(--muxy-accent); color: var(--muxy-accent-foreground); border-color: var(--muxy-accent); }
+  #list { padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .item { background: var(--muxy-surface); border: 1px solid var(--muxy-border); border-radius: 8px; padding: 10px; }
+  .top { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muxy-foreground-muted); flex: none; }
+  .dot.ok { background: var(--muxy-diff-add); }
+  .dot.warn { background: var(--muxy-diff-hunk); }
+  .dot.bad { background: var(--muxy-diff-remove); }
+  .name { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .state { font-size: 11px; color: var(--muxy-foreground-muted); }
+  .state.bad { color: var(--muxy-diff-remove); }
+  .info { margin-top: 4px; font-size: 11px; color: var(--muxy-foreground-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .actions { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+  button { font: inherit; font-size: 12px; color: var(--muxy-foreground); background: var(--muxy-hover); border: 1px solid var(--muxy-border); border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+  button:hover { border-color: var(--muxy-accent); }
+  button.primary { background: var(--muxy-accent); color: var(--muxy-accent-foreground); border-color: var(--muxy-accent); }
+  button.danger { color: var(--muxy-diff-remove); }
+  button.danger:hover { border-color: var(--muxy-diff-remove); }
+  button:disabled { opacity: .5; cursor: default; }
+  .empty { padding: 24px 12px; text-align: center; color: var(--muxy-foreground-muted); }
+  .error { margin: 8px; padding: 8px; border-radius: 6px; border: 1px solid var(--muxy-diff-remove); color: var(--muxy-diff-remove); white-space: pre-wrap; }
+</style>
+<header>
+  <div class="row">
+    <h1>Kubernetes</h1>
+    <span class="meta" id="summary"></span>
+    <button id="refresh">Refresh</button>
+  </div>
+  <div class="row">
+    <select id="context" title="kubectl context"></select>
+    <button id="browse" title="Choose a kubeconfig file">Browse…</button>
+    <button id="resetConfig" title="Use the kubectl default kubeconfig" hidden>✕</button>
+  </div>
+  <div class="row">
+    <select id="namespace" title="Namespace"></select>
+    <input id="filter" placeholder="Filter…" type="search">
+  </div>
+  <div class="tabs" id="tabs"></div>
+</header>
+<div id="error" class="error" hidden></div>
+<div id="list"></div>
+<script>
+  const KINDS = [
+    { id: "pods", label: "Pods", namespaced: true },
+    { id: "deployments", label: "Deploys", namespaced: true },
+    { id: "statefulsets", label: "StatefulSets", namespaced: true },
+    { id: "services", label: "Services", namespaced: true },
+    { id: "nodes", label: "Nodes", namespaced: false },
+  ];
+  const ALL = "__all__";
+  const busy = new Set();
+  let kubeconfig = "";
+  const state = { context: load("context", ""), namespace: load("namespace", ALL), kind: load("kind", "pods"), filter: "" };
+  let contexts = [];
+  let namespaces = [];
+  let items = [];
+  let timer = null;
+  let generation = 0;
+
+  function load(key, fallback) {
+    try { return localStorage.getItem("k8s." + key) || fallback; } catch { return fallback; }
+  }
+  function save(key, value) {
+    try { localStorage.setItem("k8s." + key, value); } catch {}
+  }
+  function shellQuote(value) {
+    return "'" + String(value).replace(/'/g, "'\\''") + "'";
+  }
+
+  // Every kubectl call names its context explicitly, so no current-context is needed.
+  function kubectlArgs(args, withNamespace) {
+    const out = ["kubectl"].concat(kubeconfig ? ["--kubeconfig", kubeconfig] : [], ["--context", state.context, "--request-timeout=15s"]);
+    if (withNamespace && state.namespace !== ALL) out.push("-n", state.namespace);
+    return out.concat(args);
+  }
+  async function kubectl(args, opts) {
+    opts = opts || {};
+    const result = await muxy.exec(kubectlArgs(args, opts.namespaced), { timeoutMs: opts.timeoutMs || 60000 });
+    if (result.exitCode !== 0) throw new Error((result.stderr || result.stdout || "kubectl failed").trim());
+    return result.stdout;
+  }
+  function terminalCommand(args, namespace) {
+    const parts = ["kubectl"].concat(kubeconfig ? ["--kubeconfig", shellQuote(kubeconfig)] : [], ["--context", shellQuote(state.context)]);
+    if (namespace) parts.push("-n", shellQuote(namespace));
+    return parts.concat(args.map(a => /^[\w@%+=:,./-]+$/.test(a) ? a : shellQuote(a))).join(" ");
+  }
+  function terminal(command) {
+    return muxy.tabs.open({ kind: "terminal", command });
+  }
+
+  function age(timestamp) {
+    if (!timestamp) return "";
+    const s = Math.max(0, (Date.now() - new Date(timestamp).getTime()) / 1000);
+    if (s < 90) return Math.round(s) + "s";
+    if (s < 5400) return Math.round(s / 60) + "m";
+    if (s < 129600) return Math.round(s / 3600) + "h";
+    return Math.round(s / 86400) + "d";
+  }
+
+  // Turn raw API objects into display rows.
+  function describe(kind, o) {
+    const meta = o.metadata, ns = meta.namespace, base = { name: meta.name, namespace: ns, age: age(meta.creationTimestamp), kind };
+    if (kind === "pods") {
+      const containers = (o.status.containerStatuses || []);
+      const ready = containers.filter(c => c.ready).length;
+      const restarts = containers.reduce((n, c) => n + (c.restartCount || 0), 0);
+      let status = o.status.phase || "Unknown";
+      for (const c of (o.status.initContainerStatuses || []).concat(containers)) {
+        const w = c.state && c.state.waiting, t = c.state && c.state.terminated;
+        if (w && w.reason) { status = w.reason; break; }
+        if (t && t.reason && t.reason !== "Completed") { status = t.reason; break; }
+      }
+      if (meta.deletionTimestamp) status = "Terminating";
+      const level = status === "Running" && ready === containers.length ? "ok"
+        : status === "Succeeded" || status === "Completed" ? "ok"
+        : /Pending|ContainerCreating|PodInitializing|Terminating|Init/.test(status) || (status === "Running") ? "warn" : "bad";
+      return { ...base, status, level, ready: ready + "/" + (o.spec.containers || []).length, restarts, node: o.spec.nodeName || "", ip: o.status.podIP || "" };
+    }
+    if (kind === "deployments" || kind === "statefulsets") {
+      const want = o.spec.replicas == null ? 1 : o.spec.replicas, have = o.status.readyReplicas || 0;
+      return { ...base, status: have + "/" + want + " ready", level: want === 0 ? "" : have === want ? "ok" : have === 0 ? "bad" : "warn", replicas: want };
+    }
+    if (kind === "services") {
+      const ports = (o.spec.ports || []).map(p => p.port + (p.targetPort && p.targetPort !== p.port ? ":" + p.targetPort : "") + "/" + p.protocol);
+      const lb = ((o.status.loadBalancer || {}).ingress || []).map(i => i.ip || i.hostname).join(", ");
+      return { ...base, status: o.spec.type, level: "", ports, clusterIP: o.spec.clusterIP, external: lb, portNumbers: (o.spec.ports || []).map(p => p.port) };
+    }
+    if (kind === "nodes") {
+      const ready = (o.status.conditions || []).find(c => c.type === "Ready");
+      const ok = ready && ready.status === "True";
+      const roles = Object.keys(meta.labels || {}).filter(l => l.startsWith("node-role.kubernetes.io/")).map(l => l.split("/")[1]).join(",") || "worker";
+      const cordoned = !!o.spec.unschedulable;
+      return { ...base, status: (ok ? "Ready" : "NotReady") + (cordoned ? ", cordoned" : ""), level: !ok ? "bad" : cordoned ? "warn" : "ok", roles, version: (o.status.nodeInfo || {}).kubeletVersion || "", cordoned };
+    }
+    return { ...base, status: "", level: "" };
+  }
+
+  async function loadItems() {
+    const kind = KINDS.find(k => k.id === state.kind);
+    const args = ["get", kind.id, "-o", "json"];
+    if (kind.namespaced && state.namespace === ALL) args.push("-A");
+    const out = await kubectl(args, { namespaced: kind.namespaced });
+    return (JSON.parse(out).items || []).map(o => describe(kind.id, o))
+      .sort((a, b) => (a.namespace || "").localeCompare(b.namespace || "") || a.name.localeCompare(b.name));
+  }
+
+  function rowId(i) { return i.kind + "/" + (i.namespace || "") + "/" + i.name; }
+
+  async function mutate(i, args, success) {
+    busy.add(rowId(i));
+    render();
+    try {
+      await kubectl(args, { namespaced: false, timeoutMs: 120000 });
+      if (success) muxy.notifications.notify({ title: "Kubernetes", body: i.name + " " + success });
+      showError("");
+    } catch (error) {
+      showError(i.name + ": " + error.message);
+    } finally {
+      busy.delete(rowId(i));
+      await refresh();
+    }
+  }
+  function nsArgs(i) { return i.namespace ? ["-n", i.namespace] : []; }
+
+  async function confirmThen(label, message, fn) {
+    const choice = await muxy.dialog.confirm({ title: label + "?", message, buttons: [label, "Cancel"], default: "Cancel", cancel: "Cancel" });
+    if (choice === label) await fn();
+  }
+
+  function actionsFor(i) {
+    const ref = (kind) => kind + "/" + i.name;
+    const describeAction = { label: "Describe", run: () => terminal(terminalCommand(["describe", i.kind.replace(/s$/, ""), i.name], i.namespace) + " | less -R") };
+    const yaml = { label: "YAML", run: () => terminal(terminalCommand(["get", i.kind.replace(/s$/, ""), i.name, "-o", "yaml"], i.namespace) + " | less -R") };
+    if (i.kind === "pods") return [
+      { label: "Logs", kind: "primary", run: () => terminal(terminalCommand(["logs", "-f", "--tail=200", "--all-containers=true", i.name], i.namespace)) },
+      { label: "Shell", run: () => terminal(terminalCommand(["exec", "-it", i.name, "--", "sh", "-c", "command -v bash >/dev/null && exec bash || exec sh"], i.namespace)) },
+      describeAction, yaml,
+      { label: "Delete", kind: "danger", run: () => confirmThen("Delete", "Delete pod " + i.name + "? Controllers will recreate it if it is managed.", () => mutate(i, ["delete", "pod", i.name, ...nsArgs(i)], "deleted")) },
+    ];
+    if (i.kind === "deployments" || i.kind === "statefulsets") {
+      const single = i.kind.replace(/s$/, "");
+      return [
+        { label: "Logs", kind: "primary", run: () => terminal(terminalCommand(["logs", "-f", "--tail=200", "--all-containers=true", "--prefix", ref(single === "deployment" ? "deploy" : "statefulset")], i.namespace)) },
+        { label: "Restart", run: () => confirmThen("Restart", "Rolling restart of " + i.name + "?", () => mutate(i, ["rollout", "restart", ref(single), ...nsArgs(i)], "restarting")) },
+        { label: "+1", run: () => mutate(i, ["scale", ref(single), "--replicas=" + (i.replicas + 1), ...nsArgs(i)]) },
+        { label: "−1", disabled: i.replicas === 0, run: () => mutate(i, ["scale", ref(single), "--replicas=" + (i.replicas - 1), ...nsArgs(i)]) },
+        describeAction, yaml,
+      ];
+    }
+    if (i.kind === "services") return [
+      ...(i.portNumbers.length ? [{ label: "Port-forward", kind: "primary", run: () => terminal(terminalCommand(["port-forward", ref("svc"), ...i.portNumbers.slice(0, 1).map(p => (p < 1024 ? p + 8000 : p) + ":" + p)], i.namespace)) }] : []),
+      describeAction, yaml,
+    ];
+    if (i.kind === "nodes") return [
+      i.cordoned
+        ? { label: "Uncordon", kind: "primary", run: () => mutate(i, ["uncordon", i.name], "uncordoned") }
+        : { label: "Cordon", run: () => confirmThen("Cordon", "Mark " + i.name + " unschedulable?", () => mutate(i, ["cordon", i.name], "cordoned")) },
+      describeAction, yaml,
+    ];
+    return [];
+  }
+
+  function infoLine(i) {
+    if (i.kind === "pods") return [i.ready + " ready", i.restarts + " restarts", i.age, i.ip].filter(Boolean).join(" · ");
+    if (i.kind === "services") return [i.clusterIP, i.ports.join(" "), i.external && "LB " + i.external, i.age].filter(Boolean).join(" · ");
+    if (i.kind === "nodes") return [i.roles, i.version, i.age].filter(Boolean).join(" · ");
+    return i.age;
+  }
+
+  function showError(message) {
+    const box = document.getElementById("error");
+    box.textContent = message;
+    box.hidden = !message;
+  }
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function render() {
+    const list = document.getElementById("list");
+    list.replaceChildren();
+    const needle = state.filter.trim().toLowerCase();
+    const shown = items.filter(i => !needle || (i.name + " " + (i.namespace || "") + " " + i.status).toLowerCase().includes(needle));
+    const bad = items.filter(i => i.level === "bad").length;
+    document.getElementById("summary").textContent = items.length ? items.length + " " + state.kind + (bad ? " · " + bad + " failing" : "") : "";
+    if (!state.context) {
+      list.append(el("div", "empty", "No kubectl contexts found."));
+      return;
+    }
+    if (!shown.length) {
+      list.append(el("div", "empty", items.length ? "No matches." : "No " + state.kind + " found."));
+      return;
+    }
+    for (const i of shown) {
+      const card = el("div", "item");
+      const top = el("div", "top");
+      top.append(el("span", "dot " + i.level), Object.assign(el("span", "name", i.name), { title: i.name }), el("span", "state" + (i.level === "bad" ? " bad" : ""), i.status));
+      card.append(top);
+      if (i.namespace && state.namespace === ALL) card.append(el("div", "info", "namespace: " + i.namespace));
+      card.append(el("div", "info", infoLine(i)));
+      if (i.kind === "pods" && i.node) card.append(el("div", "info", "node: " + i.node));
+      const actions = el("div", "actions");
+      for (const a of actionsFor(i)) {
+        const b = el("button", a.kind || "", a.label);
+        b.disabled = busy.has(rowId(i)) || !!a.disabled;
+        b.onclick = a.run;
+        actions.append(b);
+      }
+      card.append(actions);
+      list.append(card);
+    }
+  }
+
+  async function refresh() {
+    const mine = ++generation;
+    if (!state.context) { render(); return; }
+    try {
+      const result = await loadItems();
+      if (mine !== generation) return;
+      items = result;
+      showError("");
+    } catch (error) {
+      if (mine !== generation) return;
+      items = [];
+      showError(error.message);
+    }
+    render();
+  }
+
+  function renderTabs() {
+    const tabs = document.getElementById("tabs");
+    tabs.replaceChildren();
+    for (const k of KINDS) {
+      const b = el("button", k.id === state.kind ? "active" : "", k.label);
+      b.onclick = () => { state.kind = k.id; save("kind", k.id); items = []; renderTabs(); syncNamespaceVisibility(); render(); refresh(); };
+      tabs.append(b);
+    }
+  }
+  function syncNamespaceVisibility() {
+    document.getElementById("namespace").style.visibility = KINDS.find(k => k.id === state.kind).namespaced ? "visible" : "hidden";
+  }
+
+  function fillSelect(select, options, selected) {
+    select.replaceChildren();
+    for (const [value, label] of options) {
+      const o = el("option", "", label);
+      o.value = value;
+      o.selected = value === selected;
+      select.append(o);
+    }
+  }
+
+  async function loadNamespaces() {
+    try {
+      const out = await kubectl(["get", "namespaces", "-o", "name"]);
+      namespaces = out.split("\n").filter(Boolean).map(n => n.replace(/^namespace\//, "")).sort();
+    } catch {
+      namespaces = [];
+    }
+    // Contexts you cannot list namespaces for still work if their default namespace is known.
+    if (state.namespace !== ALL && !namespaces.includes(state.namespace)) namespaces.push(state.namespace);
+    fillSelect(document.getElementById("namespace"), [[ALL, "All namespaces"], ...namespaces.map(n => [n, n])], state.namespace);
+  }
+
+  function kubeconfigArgs() {
+    return kubeconfig ? ["--kubeconfig", kubeconfig] : [];
+  }
+
+  async function loadContexts() {
+    const result = await muxy.exec(["kubectl", ...kubeconfigArgs(), "config", "get-contexts", "-o", "name"], { timeoutMs: 15000 });
+    contexts = result.exitCode === 0 ? result.stdout.split("\n").filter(Boolean).sort() : [];
+    if (!contexts.includes(state.context)) {
+      const current = await muxy.exec(["kubectl", ...kubeconfigArgs(), "config", "current-context"], { timeoutMs: 15000 });
+      state.context = current.exitCode === 0 && contexts.includes(current.stdout.trim()) ? current.stdout.trim() : (contexts[0] || "");
+    }
+    fillSelect(document.getElementById("context"), contexts.map(c => [c, c]), state.context);
+    if (!contexts.length) showError(result.exitCode === 0 ? "No kubectl contexts found." : (result.stderr || "kubectl not found on PATH").trim());
+  }
+
+  async function schedule() {
+    clearInterval(timer);
+    const seconds = Number(await muxy.settings.get("refreshSeconds")) || 10;
+    timer = setInterval(() => { if (!document.hidden && busy.size === 0) refresh(); }, Math.max(5, seconds) * 1000);
+  }
+
+  document.getElementById("refresh").onclick = refresh;
+
+  function syncKubeconfigUi() {
+    const browse = document.getElementById("browse");
+    browse.title = kubeconfig ? "Kubeconfig: " + kubeconfig : "Choose a kubeconfig file";
+    browse.textContent = kubeconfig ? baseName(kubeconfig) : "Browse…";
+    browse.style.maxWidth = "140px";
+    browse.style.overflow = "hidden";
+    browse.style.textOverflow = "ellipsis";
+    document.getElementById("resetConfig").hidden = !kubeconfig;
+  }
+
+  // Switch kubeconfig and reload contexts, namespaces and resources from it.
+  async function applyKubeconfig(path) {
+    kubeconfig = path;
+    await muxy.settings.set("kubeconfig", path);
+    syncKubeconfigUi();
+    state.context = "";
+    state.namespace = ALL;
+    save("namespace", ALL);
+    items = [];
+    showError("");
+    render();
+    await loadContexts();
+    await loadNamespaces();
+    await refresh();
+  }
+
+  // ---- Cross-platform kubeconfig chooser (macOS, Windows, Linux) ----
+  let isWindows = false;
+  async function detectPlatform() {
+    try { isWindows = /^win/i.test(String((await muxy.app.info()).platform)); } catch (e) {}
+  }
+  const SEP = () => (isWindows ? "\\" : "/");
+  const baseName = (p) => String(p).split(/[\\/]/).filter(Boolean).pop() || p;
+  const joinPath = (dir, name) => dir.replace(/[\\/]+$/, "") + SEP() + name;
+
+  async function homeDir() {
+    await detectPlatform();
+    const r = isWindows
+      ? await muxy.exec(["cmd", "/c", "echo %USERPROFILE%"], { timeoutMs: 5000 })
+      : await muxy.exec({ shell: 'printf %s "$HOME"' }, { timeoutMs: 5000 });
+    return r.exitCode === 0 ? r.stdout.trim() : "";
+  }
+
+  // Entries of dir as { name, isDir }; null when unreadable.
+  async function listDir(dir) {
+    await detectPlatform();
+    if (isWindows) {
+      const run = (flag) => muxy.exec(["cmd", "/c", "dir", "/b", flag, dir], { timeoutMs: 10000 });
+      const [d, f] = await Promise.all([run("/ad"), run("/a-d")]);
+      if (d.exitCode !== 0 && f.exitCode !== 0) return null;
+      const lines = (r) => (r.exitCode === 0 ? r.stdout.split(/\r?\n/).map(l => l.trim()).filter(Boolean) : []);
+      return [...lines(d).map(name => ({ name, isDir: true })), ...lines(f).map(name => ({ name, isDir: false }))];
+    }
+    const r = await muxy.exec(["ls", "-1Ap", dir], { timeoutMs: 10000 });
+    if (r.exitCode !== 0) return null;
+    return r.stdout.split(/\r?\n/).filter(Boolean).map(l => l.endsWith("/") ? { name: l.slice(0, -1), isDir: true } : { name: l, isDir: false });
+  }
+
+  const parentDir = (dir) => {
+    const trimmed = dir.replace(/[\\/]+$/, "");
+    const i = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+    if (i < 0) return dir;
+    if (i === 0) return "/";
+    if (/^[A-Za-z]:$/.test(trimmed.slice(0, i))) return trimmed.slice(0, i) + "\\";
+    return trimmed.slice(0, i);
+  };
+
+  // In-panel browser (no OS dialog, same on macOS, Windows and Linux), starting in ~/.kube.
+  // Folders open inside the list; "Use system file dialog…" is an optional fallback.
+  // Returns "" when cancelled.
+  async function chooseFile() {
+    const home = await homeDir();
+    let dir = home ? joinPath(home, ".kube") : "";
+    if (dir && !(await listDir(dir))) dir = home;
+    if (!dir) dir = (await muxy.dialog.pickFolder({ title: "Choose the folder that holds your kubeconfig" })) || "";
+    while (dir) {
+      const entries = await listDir(dir);
+      if (!entries) {
+        await muxy.dialog.alert({ title: "Can't read folder", message: dir });
+        dir = parentDir(dir);
+        continue;
+      }
+      entries.sort((x, y) => (y.isDir - x.isDir) || (x.name === "config" ? -1 : y.name === "config" ? 1 : x.name.localeCompare(y.name)));
+      const items = [{ id: "up", title: "..", subtitle: "Up to " + parentDir(dir) }];
+      entries.forEach(e => items.push({ id: (e.isDir ? "d:" : "f:") + e.name, title: e.isDir ? e.name + SEP() : e.name, subtitle: e.isDir ? "Folder" : "File" }));
+      items.push({ id: "sys", title: "Use system file dialog…", subtitle: "Pick a folder with the OS dialog" });
+      const picked = await muxy.modal.open({ placeholder: dir, items });
+      if (!picked) return "";
+      if (picked.id === "up") dir = parentDir(dir);
+      else if (picked.id === "sys") dir = (await muxy.dialog.pickFolder({ title: "Choose a folder", default: dir })) || dir;
+      else if (picked.id.startsWith("d:")) dir = joinPath(dir, picked.id.slice(2));
+      else return joinPath(dir, picked.id.slice(2));
+    }
+    return "";
+  }
+
+  async function expandHome(path) {
+    if (path === "~" || path.startsWith("~/") || path.startsWith("~\\")) return (await homeDir()) + path.slice(1);
+    return path;
+  }
+
+  document.getElementById("browse").onclick = async () => {
+    let path;
+    try {
+      path = await chooseFile();
+    } catch (error) {
+      // Chooser unavailable (or not allowed): fall back to typing the path.
+      path = await muxy.dialog.prompt({ title: "Kubeconfig path", placeholder: "~/.kube/config", message: error.message });
+      if (path) path = await expandHome(path.trim());
+    }
+    if (!path) return;
+    const check = await muxy.exec(["kubectl", "--kubeconfig", path, "config", "get-contexts", "-o", "name"], { timeoutMs: 15000 });
+    if (check.exitCode !== 0 || !check.stdout.trim()) {
+      showError(path + " is not a usable kubeconfig: " + ((check.stderr || "no contexts found").trim()));
+      return;
+    }
+    await applyKubeconfig(path);
+  };
+  document.getElementById("resetConfig").onclick = () => applyKubeconfig("");
+  document.getElementById("context").onchange = async (e) => {
+    state.context = e.target.value;
+    save("context", state.context);
+    state.namespace = ALL;
+    save("namespace", ALL);
+    items = [];
+    render();
+    await loadNamespaces();
+    refresh();
+  };
+  document.getElementById("namespace").onchange = (e) => {
+    state.namespace = e.target.value;
+    save("namespace", state.namespace);
+    items = [];
+    render();
+    refresh();
+  };
+  document.getElementById("filter").oninput = (e) => { state.filter = e.target.value; render(); };
+
+  (async () => {
+    renderTabs();
+    syncNamespaceVisibility();
+    kubeconfig = String((await muxy.settings.get("kubeconfig")) || "");
+    syncKubeconfigUi();
+    await loadContexts();
+    await loadNamespaces();
+    await refresh();
+    schedule();
+  })();
+</script>
