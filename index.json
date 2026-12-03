@@ -1052,7 +1052,7 @@
     {
       "name": "sessions",
       "description": "Check for running Muxy sessions and choose to connect to one or start a new one",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "permissions": [
         "commands:run-script",
         "commands:exec",
@@ -1072,13 +1072,13 @@
       ],
       "official": false,
       "downloads": 0,
-      "published_at": "2026-12-03T19:00:10Z",
-      "sha256": "b5e50ec8923f340160e4f9c31f76e04a5d8b82dff645f35043f7179f131e69f4",
-      "size": 114390,
-      "download_url": "https://github.com/muxy-app/extensions/releases/download/sessions%400.4.0/sessions-0.4.0.zip",
-      "icon_url": "https://github.com/muxy-app/extensions/releases/download/sessions%400.4.0/icon.png",
+      "published_at": "2026-12-03T19:03:16Z",
+      "sha256": "091ad6e9413de8cfce44bfc7302402ebd584c07eaa32962d0a7f1a3491e8b76b",
+      "size": 95630,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/sessions%400.4.1/sessions-0.4.1.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/sessions%400.4.1/icon.svg",
       "screenshot_urls": [
-        "https://github.com/muxy-app/extensions/releases/download/sessions%400.4.0/screenshot-1.png"
+        "https://github.com/muxy-app/extensions/releases/download/sessions%400.4.1/screenshot-1.png"
       ]
     },
     {
