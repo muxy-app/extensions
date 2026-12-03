@@ -621,6 +621,36 @@
       ]
     },
     {
+      "name": "kubernetes",
+      "description": "Browse and manage Kubernetes pods, deployments, services and nodes with kubectl",
+      "version": "0.1.0",
+      "permissions": [
+        "commands:exec",
+        "notifications:write",
+        "panels:write",
+        "tabs:write"
+      ],
+      "author": {
+        "name": "Ton Machielsen",
+        "github": null
+      },
+      "homepage": null,
+      "repository": null,
+      "categories": [
+        "productivity"
+      ],
+      "official": false,
+      "downloads": 0,
+      "published_at": "2026-12-03T17:02:35Z",
+      "sha256": "2b7830ea646c561fcd79d3d9f87a6a290fea0bb8f75ffd392c8d44961ba4729a",
+      "size": 179423,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/kubernetes%400.1.0/kubernetes-0.1.0.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/kubernetes%400.1.0/icon.svg",
+      "screenshot_urls": [
+        "https://github.com/muxy-app/extensions/releases/download/kubernetes%400.1.0/screenshot-1.png"
+      ]
+    },
+    {
       "name": "language-packs",
       "description": "Community app language packs for Muxy — one extension, one language folder per contributor",
       "version": "1.0.7",
