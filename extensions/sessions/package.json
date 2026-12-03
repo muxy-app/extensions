@@ -1,0 +1,99 @@
+{
+  "$schema": "https://raw.githubusercontent.com/muxy-app/muxy/main/docs/extensions/schema/manifest.schema.json",
+  "name": "sessions",
+  "version": "0.4.0",
+  "scripts": {
+    "build": "mkdir -p dist/scripts && cat src/common.js src/picker.js src/connect.js > dist/scripts/connect.js && cat src/common.js src/new.js > dist/scripts/new.js && cat src/common.js src/rename.js > dist/scripts/rename.js && cat src/common.js src/picker.js src/background.js > dist/scripts/background.js && cp package.json dist/ && cp -r assets dist/"
+  },
+  "muxy": {
+    "description": "Check for running Muxy sessions and choose to connect to one or start a new one",
+    "background": "scripts/background.js",
+    "permissions": [
+      "commands:run-script",
+      "commands:exec",
+      "tabs:write",
+      "panes:read",
+      "projects:read",
+      "notifications:write"
+    ],
+    "commands": [
+      {
+        "id": "connect",
+        "title": "Sessions: Connect or New",
+        "subtitle": "Attach to a running Muxy session or create a new one",
+        "action": {
+          "kind": "runScript",
+          "script": "scripts/connect.js"
+        },
+        "defaultShortcut": "ctrl+opt+s"
+      },
+      {
+        "id": "new",
+        "title": "Sessions: New Session",
+        "subtitle": "Create a new Muxy session, named by your settings",
+        "action": {
+          "kind": "runScript",
+          "script": "scripts/new.js"
+        }
+      },
+      {
+        "id": "rename",
+        "title": "Sessions: Rename Session",
+        "subtitle": "Rename a running Muxy session, like tmux rename-session",
+        "action": {
+          "kind": "runScript",
+          "script": "scripts/rename.js"
+        },
+        "defaultShortcut": "ctrl+opt+r"
+      }
+    ],
+    "topbarItems": [
+      {
+        "id": "connect",
+        "icon": "terminal",
+        "command": "connect",
+        "tooltip": "Connect to a Muxy session or create a new one"
+      }
+    ],
+    "marketplace": {
+      "author": "Ton Machielsen",
+      "categories": [
+        "productivity"
+      ],
+      "icon": "assets/icon.png",
+      "screenshots": [
+        "assets/screenshot-1.png"
+      ]
+    },
+    "settings": [
+      {
+        "key": "showOnLaunch",
+        "title": "Show the session picker when Muxy launches",
+        "description": "Lists your running sessions at startup so you can connect to one or create a new one.",
+        "type": "bool",
+        "defaultValue": true
+      },
+      {
+        "key": "autoName",
+        "title": "Name new sessions automatically",
+        "description": "Off: you are asked for a name each time. On: the name is built from the options below.",
+        "type": "bool",
+        "defaultValue": false
+      },
+      {
+        "key": "nameFromDirectory",
+        "title": "Automatic name: use the current directory",
+        "description": "The folder of the terminal you are in.",
+        "type": "bool",
+        "defaultValue": true
+      },
+      {
+        "key": "nameFromCommand",
+        "title": "Automatic name: use the command",
+        "description": "Asks for the command to run in the new session and puts it in the name.",
+        "type": "bool",
+        "defaultValue": true
+      }
+    ]
+  }
+}
