@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Agents</title>
+  <style>
+    body { background: var(--muxy-background); color: var(--muxy-foreground); font: 13px -apple-system, system-ui, sans-serif; margin: 16px; }
+    header { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+    h1 { font-size: 15px; margin: 0; }
+    button { background: var(--muxy-surface); color: var(--muxy-foreground); border: 1px solid var(--muxy-border); border-radius: 4px; padding: 3px 10px; }
+    button:hover { background: var(--muxy-hover); }
+    p { margin: 0 0 12px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--muxy-border); vertical-align: top; }
+    th { color: var(--muxy-foreground-muted); font-weight: 600; }
+    h2 { font-size: 13px; margin: 16px 0 4px; }
+    table + h2 { margin-top: 20px; }
+    td.id { font-family: ui-monospace, Menlo, monospace; user-select: all; }
+    .muted { color: var(--muxy-foreground-muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Agents in Muxy tabs</h1>
+    <button id="refresh" type="button">Refresh</button>
+  </header>
+  <p id="status">Reading the tabs and the agents.</p>
+  <div id="rows"></div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
