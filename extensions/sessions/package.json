@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/muxy-app/muxy/main/docs/extensions/schema/manifest.schema.json",
   "name": "sessions",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "scripts": {
     "build": "mkdir -p dist/scripts && cat src/common.js src/picker.js src/connect.js > dist/scripts/connect.js && cat src/common.js src/new.js > dist/scripts/new.js && cat src/common.js src/rename.js > dist/scripts/rename.js && cat src/common.js src/picker.js src/background.js > dist/scripts/background.js && cp package.json dist/ && cp -r assets dist/"
   },
@@ -60,7 +60,7 @@
       "categories": [
         "productivity"
       ],
-      "icon": "assets/icon.png",
+      "icon": "assets/icon.svg",
       "screenshots": [
         "assets/screenshot-1.png"
       ]
