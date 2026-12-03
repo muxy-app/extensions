@@ -1,3 +1,4 @@
+import { fs } from "@/shared/remote";
 import { read_image_data_url } from "./image-data";
 import { error_message } from "@/shared/actions";
 import { format_file_size } from "./file-size";
@@ -85,7 +86,7 @@ export class ImageViewer {
 
   async addFileSize(slot) {
     try {
-      const stat = await muxy.files.stat(this.filePath);
+      const stat = await fs.stat(this.filePath);
       if (this.disposed) return;
       const label = format_file_size(stat?.size);
       if (label) slot.textContent = label;

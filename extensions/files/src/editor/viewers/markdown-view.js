@@ -19,11 +19,12 @@ import {
 import { read_image_data_url } from "./image-data";
 import { html, inline_html } from "./markdown-inline";
 import { is_table_separator, render_table } from "./markdown-table";
+import { fs } from "@/shared/remote";
 import { is_image, is_svg } from "../kinds";
 
 async function is_internal_file(path) {
   try {
-    const stat = await muxy.files.stat(path);
+    const stat = await fs.stat(path);
     return Boolean(stat) && !stat.isDirectory;
   } catch {
     return false;
@@ -562,7 +563,7 @@ export class MarkdownView {
     let pending = this.imageCache.get(path);
     if (pending) return pending;
     if (is_svg(path)) {
-      pending = muxy.files
+      pending = fs
         .read(path)
         .then((file) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(file.content)}`);
     } else if (is_image(path)) {

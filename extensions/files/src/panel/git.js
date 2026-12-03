@@ -3,6 +3,7 @@
 // bursts, and only notifies when the index actually changed.
 
 import { parent_of, strip_slash } from "@/shared/paths";
+import { fs } from "@/shared/remote";
 
 // What a folder shows when it contains changes of several kinds.
 const PRIORITY = { M: 3, R: 3, D: 2, A: 1, "?": 1 };
@@ -81,7 +82,7 @@ export class GitStatus {
     let index = EMPTY;
     let available = false;
     try {
-      index = build_git_index(await muxy.git.status({ local: true }));
+      index = build_git_index(await fs.gitStatus());
       available = true;
     } catch {}
     this.inFlight = false;

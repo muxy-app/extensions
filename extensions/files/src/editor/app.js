@@ -7,6 +7,7 @@
 // checked once typing pauses (`matches`, a structural compare in CodeMirror).
 
 import { basename, changed_rel } from "@/shared/paths";
+import { fs } from "@/shared/remote";
 import { cls, h } from "@/shared/dom";
 import { alert_error, error_message, open_externally, reveal_in_finder } from "@/shared/actions";
 import {
@@ -244,7 +245,7 @@ export class EditorApp {
     const early = this.firstRead;
     this.firstRead = null;
     if (early && early.path === path && early.promise) return early.promise;
-    return muxy.files.read(path);
+    return fs.read(path);
   }
 
   async afterRegister(loadId) {
@@ -521,7 +522,7 @@ export class EditorApp {
     this.updateTopbar();
     let ok = true;
     try {
-      await muxy.files.write(path, text);
+      await fs.write(path, text);
     } catch (err) {
       ok = false;
       await alert_error("Save failed", err);
@@ -591,13 +592,13 @@ export class EditorApp {
     if (this.baseline === null) return false;
     let onDisk;
     try {
-      onDisk = (await muxy.files.read(this.path)).content;
+      onDisk = (await fs.read(this.path)).content;
     } catch {
       return false;
     }
     if (onDisk === this.baseline) return false;
     try {
-      await muxy.files.write(this.path, this.baseline);
+      await fs.write(this.path, this.baseline);
     } catch (err) {
       await alert_error("Discard failed", err);
       return true;
@@ -667,7 +668,7 @@ export class EditorApp {
     if (this.savedText === null) return;
     let next;
     try {
-      next = (await muxy.files.read(path)).content;
+      next = (await fs.read(path)).content;
     } catch {
       return;
     }

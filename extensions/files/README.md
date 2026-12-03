@@ -152,6 +152,27 @@ Extensions → Files** to always start at the project root.
 The terminal's folder comes from `muxy.panes.list()`, which needs the
 `panes:read` permission.
 
+## Browsing a remote host over SSH
+
+When the focused terminal is in an interactive `ssh` session, the tree shows
+that host's folder instead of the project's. It switches back when you leave
+the session.
+
+- The host and folder are read from the terminal's title and prompt, and the
+  files are reached by running `ssh` (with the options from your session, over
+  a shared connection) through `muxy.exec`. Key-based login is required, since
+  the connection runs non-interactively.
+- Browsing, opening, editing and saving files, creating, renaming, moving,
+  duplicating and deleting all work on the remote host. Deleting on a remote
+  host is permanent: there is no Trash.
+- Right-click a file and choose **Download…** to save it to this computer.
+  Muxy asks for a folder; the file keeps its name, and you are asked before
+  an existing file is replaced. There is no size limit, but a download that
+  takes longer than five minutes is cancelled.
+- Remote files open with a 3 MB limit, and file-change events aren't
+  available: the tree refreshes every few seconds instead.
+- Go to File and Find in Files still search the project on this computer.
+
 ## Keyboard (file tree)
 
 Focus lands in the tree when the panel opens (or click any row), then:

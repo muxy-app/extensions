@@ -20,6 +20,7 @@
 
 import { keys_with_prefix, read_json, remove_key, watch_key, write_json } from "@/shared/prefs";
 import { strip_slash } from "@/shared/paths";
+import { current_remote } from "@/shared/remote";
 
 export const TAB_TYPE = "code-editor";
 export const ENTRY_PREFIX = "muxy.files.editor:";
@@ -51,6 +52,8 @@ const RECENT_MS = 5000;
  * view's project folder, so `pwd` answers it without extra permissions.
  */
 export function project_root({ fresh = false } = {}) {
+  const remote = current_remote();
+  if (remote) return Promise.resolve(remote.key);
   if (fresh || !rootPromise) {
     rootPromise = muxy
       .exec(["pwd"])
@@ -168,6 +171,8 @@ export async function open_file(path, position = null, { reuse = reuse_tabs() } 
     return;
   }
   const data = { filePath: path };
+  const remote = current_remote();
+  if (remote) data.remote = remote;
   if (position?.line) Object.assign(data, position);
   const tab = await muxy.tabs.open({
     kind: "extensionWebView",
@@ -185,7 +190,7 @@ export async function open_file_beside(path, edge = "right") {
   const anchor = tabs.find((tab) => tab.isActive)?.id;
   const tab = await muxy.tabs.open({
     kind: "extensionWebView",
-    extension: { id: muxy.extensionID, tabType: TAB_TYPE, data: { filePath: path } },
+    extension: { id: muxy.extensionID, tabType: TAB_TYPE, data: { filePath: path, ...(current_remote() ? { remote: current_remote() } : {}) } },
   });
   if (typeof tab !== "string" || !tab) return;
   if (anchor && anchor !== tab) await muxy.tabs.split(tab, anchor, edge);

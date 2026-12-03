@@ -1,6 +1,6 @@
 {
   "name": "files",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "scripts": {
     "dev": "npm run gen-icons && vite",
     "build": "npm run gen-icons && vite build && node scripts/copy-build-assets.mjs",
@@ -84,7 +84,9 @@
       "tab.focused",
       "tab.updated",
       "pane.focused",
-      "settings.changed"
+      "settings.changed",
+      "pane.created",
+      "pane.closed"
     ],
     "panels": [
       {
