@@ -1,0 +1,93 @@
+{
+  "$schema": "https://raw.githubusercontent.com/muxy-app/muxy/main/docs/extensions/schema/manifest.schema.json",
+  "name": "kubernetes",
+  "version": "0.1.0",
+  "scripts": {
+    "build": "mkdir -p dist && cp -r package.json panel.html scripts assets dist/"
+  },
+  "muxy": {
+    "description": "Browse and manage Kubernetes pods, deployments, services and nodes with kubectl",
+    "permissions": [
+      "commands:exec",
+      "notifications:write",
+      "panels:write",
+      "tabs:write"
+    ],
+    "background": "scripts/background.js",
+    "settings": [
+      {
+        "key": "refreshSeconds",
+        "title": "Refresh interval (seconds)",
+        "type": "number",
+        "defaultValue": 10
+      },
+      {
+        "key": "notifyChanges",
+        "title": "Notify when pods start failing (kubectl current-context only)",
+        "type": "bool",
+        "defaultValue": true
+      },
+      {
+        "key": "kubeconfig",
+        "title": "Kubeconfig file (empty = kubectl default / KUBECONFIG)",
+        "type": "string",
+        "defaultValue": ""
+      }
+    ],
+    "panels": [
+      {
+        "id": "cluster",
+        "title": "Kubernetes",
+        "icon": {
+          "svg": "assets/icon.svg"
+        },
+        "entry": "panel.html",
+        "position": "right",
+        "mode": "pinned"
+      }
+    ],
+    "commands": [
+      {
+        "id": "toggle",
+        "title": "Kubernetes: Toggle Cluster Panel",
+        "subtitle": "Pods, deployments, services and nodes",
+        "action": {
+          "kind": "togglePanel",
+          "panel": "cluster"
+        },
+        "defaultShortcut": "ctrl+opt+k"
+      }
+    ],
+    "topbarItems": [
+      {
+        "id": "cluster",
+        "icon": {
+          "svg": "assets/icon.svg"
+        },
+        "command": "toggle",
+        "tooltip": "Kubernetes"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "health",
+        "icon": {
+          "svg": "assets/icon.svg"
+        },
+        "text": "K8s",
+        "side": "right",
+        "command": "toggle"
+      }
+    ],
+    "marketplace": {
+      "author": "Ton Machielsen",
+      "categories": [
+        "productivity"
+      ],
+      "icon": "assets/icon.svg",
+      "screenshots": [
+        "assets/screenshot.png"
+      ]
+    }
+  }
+}
