@@ -2,6 +2,38 @@
   "schema": 1,
   "extensions": [
     {
+      "name": "agent-ids",
+      "description": "Shows the agent and the conversation ID in each terminal tab. It types nothing.",
+      "version": "0.1.0",
+      "permissions": [
+        "tabs:read",
+        "tabs:write",
+        "panes:read",
+        "projects:read",
+        "commands:exec"
+      ],
+      "author": {
+        "name": null,
+        "github": "selyafi"
+      },
+      "homepage": null,
+      "repository": null,
+      "categories": [
+        "ai",
+        "developer-tools"
+      ],
+      "official": false,
+      "downloads": 0,
+      "published_at": "2026-12-03T17:24:05Z",
+      "sha256": "607d25f3eae405035a238b3233297e3fa5e443ad9d75a76ddd2de43c09d96d44",
+      "size": 205113,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/agent-ids%400.1.0/agent-ids-0.1.0.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/agent-ids%400.1.0/icon.svg",
+      "screenshot_urls": [
+        "https://github.com/muxy-app/extensions/releases/download/agent-ids%400.1.0/screenshot-1.png"
+      ]
+    },
+    {
       "name": "ai-session-history",
       "description": "Browse and resume AI CLI sessions for the active worktree, grouped by provider",
       "version": "0.3.2",
