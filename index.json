@@ -134,6 +134,39 @@
       ]
     },
     {
+      "name": "caffeinate",
+      "description": "Keep your Mac awake from Muxy's top bar — for 5 minutes to 24 hours, until Muxy quits, or while AI agents like Claude, Codex or Cursor are working. macOS only: uses the built-in `caffeinate` command.",
+      "version": "1.0.0",
+      "permissions": [
+        "panels:write",
+        "commands:exec",
+        "storage:read",
+        "storage:write",
+        "agents:read",
+        "notifications:write",
+        "system:open"
+      ],
+      "author": {
+        "name": "Sandip Mane",
+        "github": "sandip-mane"
+      },
+      "homepage": null,
+      "repository": "https://github.com/sandip-mane/muxy-caffeinate",
+      "categories": [
+        "productivity"
+      ],
+      "official": false,
+      "downloads": 0,
+      "published_at": "2026-12-03T17:33:40Z",
+      "sha256": "a80dea2d06ce248435e0c759fe558bdc7b29f224bed25ef8834e7588a4e2fb9d",
+      "size": 113534,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/caffeinate%401.0.0/caffeinate-1.0.0.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/caffeinate%401.0.0/icon.svg",
+      "screenshot_urls": [
+        "https://github.com/muxy-app/extensions/releases/download/caffeinate%401.0.0/screenshot-1.png"
+      ]
+    },
+    {
       "name": "cheatsheets",
       "description": "tldr pages and man pages, rendered — palette lookup, popover browser, copy-ready examples. Works with tlrc or nothing installed.",
       "version": "1.0.0",
@@ -672,7 +705,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 0,
+      "downloads": 1,
       "published_at": "2026-12-03T17:02:35Z",
       "sha256": "2b7830ea646c561fcd79d3d9f87a6a290fea0bb8f75ffd392c8d44961ba4729a",
       "size": 179423,
