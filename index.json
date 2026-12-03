@@ -23,7 +23,7 @@
         "developer-tools"
       ],
       "official": false,
-      "downloads": 0,
+      "downloads": 1,
       "published_at": "2026-12-03T17:24:05Z",
       "sha256": "607d25f3eae405035a238b3233297e3fa5e443ad9d75a76ddd2de43c09d96d44",
       "size": 205113,
@@ -88,7 +88,7 @@
         "ai"
       ],
       "official": false,
-      "downloads": 12,
+      "downloads": 13,
       "published_at": "2026-11-26T20:23:56Z",
       "sha256": "bf1f4ba93d943d939a796d26119d0847c2e9f9148b2fef37e685b30d382500e3",
       "size": 429709,
@@ -156,7 +156,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 0,
+      "downloads": 1,
       "published_at": "2026-12-03T17:33:40Z",
       "sha256": "a80dea2d06ce248435e0c759fe558bdc7b29f224bed25ef8834e7588a4e2fb9d",
       "size": 113534,
@@ -396,7 +396,7 @@
         "explorer"
       ],
       "official": true,
-      "downloads": 135,
+      "downloads": 138,
       "published_at": "2026-12-03T17:21:24Z",
       "sha256": "3cd2eddc1708a5ccd1e346bb5ec9f3e8472fd244900578606215c357de36f1a9",
       "size": 28146515,
@@ -730,7 +730,7 @@
         "localization"
       ],
       "official": false,
-      "downloads": 12,
+      "downloads": 13,
       "published_at": "2026-11-26T20:25:05Z",
       "sha256": "e220f60b9e03f54467a3e4444d1adf423c5855c38274fd50f72a5226c98560ef",
       "size": 1106337,
@@ -1106,7 +1106,7 @@
         "terminal"
       ],
       "official": false,
-      "downloads": 2,
+      "downloads": 3,
       "published_at": "2026-11-26T20:25:49Z",
       "sha256": "52fbbfd64cba1a61807db612f67deb7cc094db6251a8eea14435e7b73092aff1",
       "size": 247521,
