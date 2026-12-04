@@ -123,7 +123,7 @@
         "project-management"
       ],
       "official": false,
-      "downloads": 5,
+      "downloads": 6,
       "published_at": "2026-11-26T20:24:00Z",
       "sha256": "d09f489b4dba17436768d43d8ad0ad14806fbb3d4b1e2a63671a17a27c63691b",
       "size": 425624,
@@ -156,7 +156,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 1,
+      "downloads": 2,
       "published_at": "2026-12-03T17:33:40Z",
       "sha256": "a80dea2d06ce248435e0c759fe558bdc7b29f224bed25ef8834e7588a4e2fb9d",
       "size": 113534,
@@ -224,7 +224,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 1,
+      "downloads": 2,
       "published_at": "2026-11-26T20:24:08Z",
       "sha256": "2c61ee171d5a56d27ce471bfc36935ea1901ea8549295a6d34eca89f621ca398",
       "size": 455064,
@@ -396,7 +396,7 @@
         "explorer"
       ],
       "official": true,
-      "downloads": 155,
+      "downloads": 183,
       "published_at": "2026-12-03T17:21:24Z",
       "sha256": "3cd2eddc1708a5ccd1e346bb5ec9f3e8472fd244900578606215c357de36f1a9",
       "size": 28146515,
@@ -473,7 +473,7 @@
         "source-control"
       ],
       "official": true,
-      "downloads": 65,
+      "downloads": 77,
       "published_at": "2026-11-26T20:24:41Z",
       "sha256": "9f1323ed2611dc2afe28b2f66d3ef3c42a78a46d992ac91f252d7cb67b61bdc1",
       "size": 12074452,
@@ -609,7 +609,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 1,
+      "downloads": 2,
       "published_at": "2026-11-26T20:24:52Z",
       "sha256": "01d5e72e52a90d23aa304ca62096ac5a4ebc51a61047992996deff606c408d0b",
       "size": 789521,
@@ -730,7 +730,7 @@
         "localization"
       ],
       "official": false,
-      "downloads": 13,
+      "downloads": 14,
       "published_at": "2026-11-26T20:25:05Z",
       "sha256": "e220f60b9e03f54467a3e4444d1adf423c5855c38274fd50f72a5226c98560ef",
       "size": 1106337,
@@ -892,7 +892,7 @@
         "network"
       ],
       "official": false,
-      "downloads": 1,
+      "downloads": 2,
       "published_at": "2026-11-26T20:25:26Z",
       "sha256": "cf4dbb1e9617c08f1f8906e754cd0303bcf8a1705615d4dd407a9ba3968b6c19",
       "size": 93178,
@@ -1001,7 +1001,7 @@
         "code-review"
       ],
       "official": false,
-      "downloads": 2,
+      "downloads": 4,
       "published_at": "2026-11-26T20:25:37Z",
       "sha256": "f163153716fd9cfbd84f897556f846e4b82c268e305a1e459e19b6cc1e59cd71",
       "size": 2050372,
@@ -1138,7 +1138,7 @@
         "terminal"
       ],
       "official": false,
-      "downloads": 3,
+      "downloads": 4,
       "published_at": "2026-11-26T20:25:49Z",
       "sha256": "52fbbfd64cba1a61807db612f67deb7cc094db6251a8eea14435e7b73092aff1",
       "size": 247521,
@@ -1170,7 +1170,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 5,
+      "downloads": 6,
       "published_at": "2026-11-26T20:25:53Z",
       "sha256": "fa6dadc9e14262cbe14b871367b29956152b84382b968e92417c3961ec357eb6",
       "size": 454464,
@@ -1235,7 +1235,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 1,
+      "downloads": 2,
       "published_at": "2026-11-26T20:26:01Z",
       "sha256": "0e4360bc626fd2c9387a539f9ce699dd0bbb847b2a422e64a522dc5d0d4b5652",
       "size": 123439,
@@ -1308,12 +1308,11 @@
     {
       "name": "workdeck",
       "description": "Workdeck: project-group sidebar, issues handed to agents in their own worktrees, deploys, branch cleanup, notes, KakaoTalk-to-issue and an agent control room",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "permissions": [
         "agents:read",
         "clipboard:write",
         "commands:exec",
-        "commands:read",
         "commands:run",
         "git:read",
         "panels:write",
@@ -1341,19 +1340,19 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 2,
-      "published_at": "2026-11-28T14:43:23Z",
-      "sha256": "58ae50bb31b51411c395f4dcb5d9acd1f959a9121df1ba0ac4487bb61a194a3d",
-      "size": 2468871,
-      "download_url": "https://github.com/muxy-app/extensions/releases/download/workdeck%400.3.0/workdeck-0.3.0.zip",
-      "icon_url": "https://github.com/muxy-app/extensions/releases/download/workdeck%400.3.0/icon.svg",
+      "downloads": 3,
+      "published_at": "2026-12-04T20:00:47Z",
+      "sha256": "2016374a01e35da6eae6253ea5fde7d316af8020a3a657cdbb26eb3b4fe1cb07",
+      "size": 1685370,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/workdeck%400.4.0/workdeck-0.4.0.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/workdeck%400.4.0/icon.svg",
       "screenshot_urls": [
-        "https://github.com/muxy-app/extensions/releases/download/workdeck%400.3.0/screenshot-1.png",
-        "https://github.com/muxy-app/extensions/releases/download/workdeck%400.3.0/screenshot-2.png",
-        "https://github.com/muxy-app/extensions/releases/download/workdeck%400.3.0/screenshot-3.png",
-        "https://github.com/muxy-app/extensions/releases/download/workdeck%400.3.0/screenshot-4.png",
-        "https://github.com/muxy-app/extensions/releases/download/workdeck%400.3.0/screenshot-5.png",
-        "https://github.com/muxy-app/extensions/releases/download/workdeck%400.3.0/screenshot-6.png"
+        "https://github.com/muxy-app/extensions/releases/download/workdeck%400.4.0/screenshot-1.png",
+        "https://github.com/muxy-app/extensions/releases/download/workdeck%400.4.0/screenshot-2.png",
+        "https://github.com/muxy-app/extensions/releases/download/workdeck%400.4.0/screenshot-3.png",
+        "https://github.com/muxy-app/extensions/releases/download/workdeck%400.4.0/screenshot-4.png",
+        "https://github.com/muxy-app/extensions/releases/download/workdeck%400.4.0/screenshot-5.png",
+        "https://github.com/muxy-app/extensions/releases/download/workdeck%400.4.0/screenshot-6.png"
       ]
     }
   ]
