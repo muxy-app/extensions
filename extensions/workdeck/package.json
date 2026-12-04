@@ -1,6 +1,6 @@
 {
   "name": "workdeck",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": "Wonjin",
   "license": "MIT",
   "scripts": {
@@ -12,7 +12,6 @@
       "agents:read",
       "clipboard:write",
       "commands:exec",
-      "commands:read",
       "commands:run",
       "git:read",
       "panels:write",
@@ -32,6 +31,7 @@
     ],
     "events": [
       "agent.status",
+      "pane.focused",
       "project.switched",
       "projects.changed",
       "tab.closed",

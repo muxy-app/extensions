@@ -28,6 +28,13 @@ select option { background: var(--muxy-surface-solid); color: var(--muxy-foregro
 .item .t { display: flex; gap: 6px; align-items: baseline; }
 .item .num { color: var(--muxy-foreground-muted); flex: none; font-variant-numeric: tabular-nums; }
 .item .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* tick boxes for running several issues in one session, and the bar that appears while some are ticked */
+.item .ck { flex: none; margin: 0; align-self: center; cursor: pointer; }
+.item.ticked { box-shadow: inset 3px 0 0 var(--muxy-accent); }
+.selbar { display: flex; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--muxy-border); background: var(--muxy-accent-soft); flex: none; }
+.selbar[hidden] { display: none; }
+.selbar .meta { margin-top: 0; }
+.selbar .grow { flex: 1; }
 .meta { margin-top: 2px; font-size: 11px; color: var(--muxy-foreground-muted); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .chip { display: inline-block; padding: 0 6px; border-radius: 9px; border: 1px solid var(--muxy-border); font-size: 11px; line-height: 17px; }
 .state { display: inline-block; padding: 0 8px; border-radius: 9px; font-size: 11px; line-height: 18px; font-weight: 600; }
