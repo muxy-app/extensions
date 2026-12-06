@@ -2,6 +2,9 @@ import "@/shared/base.css";
 import "@/shared/controls.css";
 import "@/create-pr/create-pr.css";
 import { CreatePrForm } from "@/create-pr/form";
+import { watchInterfaceSize } from "@/shared/interface-size";
+
+watchInterfaceSize();
 
 function close() {
   Promise.resolve(muxy.modal.closeWebview?.()).catch(() => muxy.lifecycle?.close?.());

@@ -149,6 +149,7 @@
     focused: true,
     onDataChange: () => () => {},
     onThemeChange: () => () => {},
+    preferences: { get: async () => ({ interfaceSize: params.get("size") ?? "regular" }) },
     onFocus: () => () => {},
     toast: async (o) => console.info("[toast]", o),
     notifications: { notify: async (o) => console.info("[notify]", o) },
