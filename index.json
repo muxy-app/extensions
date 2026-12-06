@@ -396,7 +396,7 @@
         "explorer"
       ],
       "official": true,
-      "downloads": 204,
+      "downloads": 205,
       "published_at": "2026-12-06T11:15:03Z",
       "sha256": "9e8142a66ce4ca27244a6f374779c89b4980db937d13fbc0f628197dc4bbd15e",
       "size": 28147482,
@@ -474,7 +474,7 @@
         "source-control"
       ],
       "official": true,
-      "downloads": 89,
+      "downloads": 90,
       "published_at": "2026-12-06T11:14:04Z",
       "sha256": "503394f88cbd36b9377eddf2cfa7f09e019b50c8c26c232aef9deb21ebf0c437",
       "size": 12075348,
