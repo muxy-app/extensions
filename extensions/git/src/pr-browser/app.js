@@ -69,8 +69,14 @@ export class PrBrowser {
       if (Number.isFinite(index)) this.select(index);
     });
     this.search.focus();
-    const repo = await git.repoInfo().catch(() => null);
-    this.ctl.root = repo?.root ?? "";
+    let repo;
+    try {
+      repo = await git.repoInfo({ focused: true });
+    } catch (err) {
+      this.showError(err);
+      return;
+    }
+    this.ctl.root = repo.root;
     this.ctl.state.repo = repo;
     const cached = listCache.get(`${this.ctl.root}\nopen`);
     if (cached) this.setPrs(cached.prs);
@@ -81,6 +87,7 @@ export class PrBrowser {
   }
 
   async load(quiet = false) {
+    if (!this.ctl.root) return;
     if (!quiet) setText(this.status, "Loading pull requests…");
     try {
       const forge = await forgeFor(this.ctl.root);
@@ -88,9 +95,13 @@ export class PrBrowser {
       listCache.set(`${this.ctl.root}\nopen`, { prs, at: Date.now() });
       this.setPrs(prs);
     } catch (err) {
-      setText(this.status, errorMessage(err));
-      if (!this.prs.length) fill(this.list, h("div", { class: "placeholder" }, h("div", { class: "placeholder-title" }, "Couldn't load pull requests"), h("div", { class: "placeholder-detail" }, errorMessage(err))));
+      this.showError(err);
     }
+  }
+
+  showError(err) {
+    setText(this.status, errorMessage(err));
+    if (!this.prs.length) fill(this.list, h("div", { class: "placeholder" }, h("div", { class: "placeholder-title" }, "Couldn't load pull requests"), h("div", { class: "placeholder-detail" }, errorMessage(err))));
   }
 
   setPrs(prs) {

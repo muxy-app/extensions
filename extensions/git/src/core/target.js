@@ -1,6 +1,6 @@
 const KEY = "git-custom.target";
 
-let current = { cwd: "", root: "", gitDir: "" };
+let current = { cwd: "", root: "", gitDir: "", forDir: "" };
 let pinned = null;
 let lastDir = "";
 let probes = 0;
@@ -47,21 +47,28 @@ async function recall() {
   }
 }
 
-export async function repoInfo({ follow = false } = {}) {
+export function savedDir(saved, dir) {
+  const target = saved?.root || saved?.cwd || "";
+  return target && (!dir || saved.forDir === dir) ? target : dir;
+}
+
+export async function repoInfo({ follow = false, focused = false } = {}) {
   const seq = ++probes;
   let dir;
+  let forDir;
   if (follow) {
-    dir = await terminalDir();
-    lastDir = dir;
+    forDir = dir = lastDir = await terminalDir();
+    if (pinned && pinned.forDir === dir) dir = pinned.root;
+    else pinned = null;
   } else {
     const saved = await recall();
-    dir = saved?.root || saved?.cwd || (await terminalDir());
+    const target = saved?.root || saved?.cwd || "";
+    forDir = focused || !target ? await terminalDir() : saved.forDir ?? "";
+    dir = focused ? savedDir(saved, forDir) : target || forDir;
   }
-  if (follow && pinned && pinned.forDir === dir) dir = pinned.root;
-  else if (follow) pinned = null;
   const info = await probe(dir);
   if (seq === probes) {
-    current = { cwd: dir, root: info?.root ?? "", gitDir: info?.gitDir ?? "" };
+    current = { cwd: dir, root: info?.root ?? "", gitDir: info?.gitDir ?? "", forDir };
     if (follow) await remember();
   }
   if (!info) throw new Error("Not a git repository");
@@ -69,7 +76,7 @@ export async function repoInfo({ follow = false } = {}) {
 }
 
 export function pin(root) {
-  pinned = { forDir: lastDir, root };
+  pinned = { forDir: current.forDir, root };
   current = { ...current, cwd: root, root };
   void remember();
 }
