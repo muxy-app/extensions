@@ -67,7 +67,7 @@ export class CreatePrForm {
   async start() {
     this.title.focus();
     try {
-      const repo = await git.repoInfo();
+      const repo = await git.repoInfo({ focused: !this.inline });
       const [status, branches] = await Promise.all([git.readStatus(), git.localBranches()]);
       this.status = status;
       this.forge = await forgeFor(repo.root);
