@@ -1,6 +1,6 @@
 {
   "name": "files",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "scripts": {
     "dev": "npm run gen-icons && vite",
     "build": "npm run gen-icons && vite build && node scripts/copy-build-assets.mjs",
@@ -125,6 +125,14 @@
             },
             "tooltip": "Collapse all folders",
             "command": "files-collapse-all"
+          },
+          {
+            "id": "files-locate",
+            "icon": {
+              "symbol": "scope"
+            },
+            "tooltip": "Locate terminal folder",
+            "command": "files-locate"
           }
         ]
       }
@@ -466,6 +474,11 @@
         "id": "files-collapse-all",
         "title": "Files: Collapse All Folders",
         "subtitle": "Collapse every folder in the file tree"
+      },
+      {
+        "id": "files-locate",
+        "title": "Files: Locate Terminal Folder",
+        "subtitle": "Reveal the focused terminal's folder in the file tree"
       },
       {
         "id": "files-find-in-files",
