@@ -838,7 +838,7 @@ textarea.field {
 }
 
 .markdown h1 {
-  font-size: 15px;
+  font-size: calc(15px * var(--ui-scale, 1));
 }
 
 .markdown h2 {

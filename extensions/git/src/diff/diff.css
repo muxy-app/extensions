@@ -295,7 +295,7 @@ body.resizing {
 }
 
 .markdown h1 {
-  font-size: 16px;
+  font-size: calc(16px * var(--ui-scale, 1));
 }
 
 .markdown h2 {

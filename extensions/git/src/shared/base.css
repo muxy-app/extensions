@@ -223,11 +223,11 @@ input:where([type="button"], [type="reset"], [type="submit"]),
   --s8: 20px;
   --s9: 24px;
   --s10: 32px;
-  --font-caption: 10px;
-  --font-footnote: 11px;
-  --font-body: 12px;
-  --font-emphasis: 13px;
-  --font-title: 14px;
+  --font-caption: calc(10px * var(--ui-scale, 1));
+  --font-footnote: calc(11px * var(--ui-scale, 1));
+  --font-body: calc(12px * var(--ui-scale, 1));
+  --font-emphasis: calc(13px * var(--ui-scale, 1));
+  --font-title: calc(14px * var(--ui-scale, 1));
   --font-ui: -apple-system, "SF Pro", system-ui, sans-serif;
   --font-mono: "SF Mono", Menlo, monospace;
   --icon: 14px;

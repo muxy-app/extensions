@@ -2,7 +2,7 @@
   "name": "git",
   "private": true,
   "type": "module",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/build-scripts.mjs",
@@ -33,14 +33,16 @@
       "worktrees:write",
       "notifications:write",
       "git:read",
-      "git:write"
+      "git:write",
+      "preferences:read"
     ],
     "events": [
       "project.switched",
       "worktree.switched",
       "worktree.headChanged",
       "file.changed",
-      "panel.opened"
+      "panel.opened",
+      "preferences.changed"
     ],
     "panels": [
       {
