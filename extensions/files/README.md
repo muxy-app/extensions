@@ -149,6 +149,13 @@ Extensions → Files** to always start at the project root.
   outside it (for example after `cd ~`), the tree shows the project root and
   the bar says so.
 
+- The **Locate** button in the panel header (or **Files: Locate Terminal
+  Folder** in the command palette) reveals the focused terminal's folder in
+  the tree: it opens the parent folders, selects the folder and scrolls to it.
+  The folder the tree starts from doesn't change, so it works with
+  **Follow the terminal's folder** on or off, for example to jump back to the
+  terminal's folder while browsing the whole project.
+
 The terminal's folder comes from `muxy.panes.list()`, which needs the
 `panes:read` permission.
 

@@ -138,3 +138,67 @@ test("folders that changed while off screen are re-listed when the tree moves ba
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(panel.model.children.get("").map((entry) => entry.path), ["src/", "CHANGELOG.md"]);
 });
+
+function locating(options) {
+  const ctx = following(options);
+  const { panel } = ctx;
+  const toasts = [];
+  const scrolled = [];
+  globalThis.muxy.toast = async (message) => toasts.push(message.body);
+  panel.status = "ready";
+  panel.scroller = { scrollTop: 5 };
+  panel.list = { setItems() {}, render() {}, scrollToIndex: (index, opts) => scrolled.push([index, opts]) };
+  panel.refreshRows = () => {};
+  panel.paint = () => {};
+  panel.saveMemory = () => {};
+  return { ...ctx, toasts, scrolled };
+}
+
+test("Locate reveals the terminal's folder without moving the tree's start", async () => {
+  const { panel, state } = locating({ follow: false });
+  await panel.load("");
+  await sync(panel);
+  assert.equal(panel.base, "");
+
+  state.cwd = "/work/app/src/lib";
+  await panel.locate();
+  assert.equal(panel.base, "");
+  assert.equal(panel.model.expanded.has("src/"), true);
+  assert.equal(panel.model.isLoaded("src/"), true);
+  assert.deepEqual([...panel.selection], ["src/lib/"]);
+  assert.equal(panel.cursor, "src/lib/");
+});
+
+test("Locate works while Project Root is shown over a followed terminal", async () => {
+  const { panel } = locating();
+  await panel.load("");
+  await sync(panel);
+  panel.pausedKey = panel.followKey;
+  await sync(panel);
+  assert.equal(panel.base, "");
+
+  await panel.locate();
+  assert.equal(panel.base, "");
+  assert.deepEqual([...panel.selection], ["src/"]);
+});
+
+test("Locate at the folder the tree already starts from scrolls to the top", async () => {
+  const { panel } = locating();
+  await panel.load("");
+  await sync(panel);
+  assert.equal(panel.base, "src/");
+  await panel.locate();
+  assert.equal(panel.scroller.scrollTop, 0);
+  assert.equal(panel.base, "src/");
+});
+
+test("Locate says so when there is no terminal or it is outside the project", async () => {
+  const { panel, state, toasts } = locating({ follow: false });
+  await panel.load("");
+  state.cwd = "/home/me";
+  await panel.locate();
+  state.focused = false;
+  await panel.locate();
+  assert.equal(toasts.length, 2);
+  assert.equal(panel.selection.size, 0);
+});

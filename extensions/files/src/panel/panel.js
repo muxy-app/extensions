@@ -195,6 +195,7 @@ export class FilesPanel {
     sub("command.files-toggle-dirty-filter", () => void this.toggleFilter());
     sub("command.files-select-icon-theme", () => void this.openThemeMenu());
     sub("command.files-collapse-all", () => this.collapseAll());
+    sub("command.files-locate", () => void this.locate());
     for (const name of ["tab.focused", "tab.updated", "pane.focused"]) {
       sub(name, () => {
         this.scheduleFollow();
@@ -494,6 +495,43 @@ export class FilesPanel {
     } else {
       this.renderBaseBar();
     }
+  }
+
+  /**
+   * Reveals the focused terminal's folder in the tree: opens its parents,
+   * selects it and scrolls to it. The folder the tree starts from stays as it
+   * is, so this works with "Follow the terminal's folder" on or off.
+   */
+  async locate() {
+    if (this.status !== "ready") return;
+    if (this.remote) {
+      toast("Locate isn’t available for a remote server.", "info", "Locate");
+      return;
+    }
+    let panes = null;
+    try {
+      panes = await muxy.panes.list();
+    } catch {
+      panes = null;
+    }
+    const found = terminal_dir(panes, this.root);
+    if (!found) {
+      toast("Focus a terminal to locate its folder.", "info", "Locate");
+      return;
+    }
+    if (found.dir === null) {
+      toast("The terminal is outside this project.", "info", "Locate");
+      return;
+    }
+    if (this.filter) await this.toggleFilter();
+    const dir = found.dir;
+    if (dir === this.base || !is_within(dir, this.base)) {
+      // The tree already starts at this folder, or at a deeper one: show the top.
+      this.scroller.scrollTop = 0;
+      this.list.render();
+      return;
+    }
+    await this.reveal(dir);
   }
 
   /** Shows the project root until the terminal changes folder or another terminal is focused. */
