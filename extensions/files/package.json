@@ -1,6 +1,6 @@
 {
   "name": "files",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "scripts": {
     "dev": "npm run gen-icons && vite",
     "build": "npm run gen-icons && vite build && node scripts/copy-build-assets.mjs",
@@ -216,6 +216,8 @@
           "*.elm",
           "*.env",
           "*.erl",
+          "*.ex",
+          "*.exs",
           "*.f",
           "*.f77",
           "*.f90",

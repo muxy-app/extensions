@@ -13,6 +13,7 @@ import luaWasm from "@tree-sitter-grammars/tree-sitter-lua/tree-sitter-lua.wasm?
 import tomlWasm from "@tree-sitter-grammars/tree-sitter-toml/tree-sitter-toml.wasm?url";
 import zigWasm from "@tree-sitter-grammars/tree-sitter-zig/tree-sitter-zig.wasm?url";
 import phpWasm from "tree-sitter-php/tree-sitter-php.wasm?url";
+import elixirWasm from "../../../vendor/tree-sitter-elixir/tree-sitter-elixir.wasm?url";
 import jsHighlights from "tree-sitter-javascript/queries/highlights.scm?raw";
 import jsxHighlights from "tree-sitter-javascript/queries/highlights-jsx.scm?raw";
 import jsParamsHighlights from "tree-sitter-javascript/queries/highlights-params.scm?raw";
@@ -29,6 +30,7 @@ import luaHighlights from "@tree-sitter-grammars/tree-sitter-lua/queries/highlig
 import tomlHighlights from "@tree-sitter-grammars/tree-sitter-toml/queries/highlights.scm?raw";
 import zigHighlights from "@tree-sitter-grammars/tree-sitter-zig/queries/highlights.scm?raw";
 import phpHighlights from "tree-sitter-php/queries/highlights.scm?raw";
+import elixirHighlights from "../../../vendor/tree-sitter-elixir/highlights.scm?raw";
 import { grammar_for } from "./tree-sitter-langs";
 
 const GRAMMARS = {
@@ -46,6 +48,7 @@ const GRAMMARS = {
   toml: { wasm: tomlWasm, highlights: [tomlHighlights] },
   zig: { wasm: zigWasm, highlights: [zigHighlights] },
   php: { wasm: phpWasm, highlights: [phpHighlights] },
+  elixir: { wasm: elixirWasm, highlights: [elixirHighlights] },
 };
 
 

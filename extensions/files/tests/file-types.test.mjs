@@ -18,7 +18,7 @@ function matches(patterns, path) {
 }
 
 test("automatic registrations cover supported files and leave unsupported binaries to Muxy", () => {
-  for (const path of ["src/main.rs", "src/view.tsx", "module.cts", "docs/README.MD", "file.mdx", "Dockerfile", "nested/.env.local", "Makefile", "go.mod", "notes.txt", "image.png", "image.apng", "image.avif", "photo.jpeg", "document.pdf", "icon.svg", "index.html", "settings.toml", "code.zig"]) {
+  for (const path of ["src/main.rs", "src/view.tsx", "module.cts", "docs/README.MD", "file.mdx", "Dockerfile", "nested/.env.local", "Makefile", "go.mod", "notes.txt", "image.png", "image.apng", "image.avif", "photo.jpeg", "document.pdf", "icon.svg", "index.html", "settings.toml", "code.zig", "lib/app.ex", "mix.exs"]) {
     assert.ok(matches(opener.fileTypes, path), path);
   }
   for (const path of ["archive.zip", "archive.tar.gz", "app.exe", "data.sqlite", "video.mp4", "font.woff2", "object.o", "program.bin", "future.custom", "notes.md/archive.zip"]) {
