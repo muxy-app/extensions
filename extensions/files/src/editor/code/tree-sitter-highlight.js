@@ -16,6 +16,7 @@ const CAPTURE_CLASSES = {
   string: "string",
   "string.special": "regexp",
   "string.regexp": "regexp",
+  "string.regex": "regexp",
   regexp: "regexp",
   escape: "escape",
   "string.escape": "escape",
