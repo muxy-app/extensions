@@ -59,7 +59,7 @@
         "ai"
       ],
       "official": false,
-      "downloads": 5,
+      "downloads": 6,
       "published_at": "2026-11-26T20:23:52Z",
       "sha256": "97885d9d252bd24d0d9a93fd65e0f58d42c9afbfe0ed517daf50520dbc5cec4f",
       "size": 1656662,
@@ -88,7 +88,7 @@
         "ai"
       ],
       "official": false,
-      "downloads": 16,
+      "downloads": 17,
       "published_at": "2026-11-26T20:23:56Z",
       "sha256": "bf1f4ba93d943d939a796d26119d0847c2e9f9148b2fef37e685b30d382500e3",
       "size": 429709,
@@ -123,7 +123,7 @@
         "project-management"
       ],
       "official": false,
-      "downloads": 6,
+      "downloads": 7,
       "published_at": "2026-11-26T20:24:00Z",
       "sha256": "d09f489b4dba17436768d43d8ad0ad14806fbb3d4b1e2a63671a17a27c63691b",
       "size": 425624,
@@ -396,7 +396,7 @@
         "explorer"
       ],
       "official": true,
-      "downloads": 255,
+      "downloads": 277,
       "published_at": "2026-12-06T11:15:03Z",
       "sha256": "9e8142a66ce4ca27244a6f374779c89b4980db937d13fbc0f628197dc4bbd15e",
       "size": 28147482,
@@ -474,7 +474,7 @@
         "source-control"
       ],
       "official": true,
-      "downloads": 136,
+      "downloads": 160,
       "published_at": "2026-12-06T15:01:53Z",
       "sha256": "d87c02e876f0f68f574aa58e18093505147c306ae1c8f12f2a58446ab0813886",
       "size": 12075600,
@@ -731,7 +731,7 @@
         "localization"
       ],
       "official": false,
-      "downloads": 20,
+      "downloads": 21,
       "published_at": "2026-11-26T20:25:05Z",
       "sha256": "e220f60b9e03f54467a3e4444d1adf423c5855c38274fd50f72a5226c98560ef",
       "size": 1106337,
@@ -1002,7 +1002,7 @@
         "code-review"
       ],
       "official": false,
-      "downloads": 4,
+      "downloads": 5,
       "published_at": "2026-11-26T20:25:37Z",
       "sha256": "f163153716fd9cfbd84f897556f846e4b82c268e305a1e459e19b6cc1e59cd71",
       "size": 2050372,
