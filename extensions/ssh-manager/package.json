@@ -1,0 +1,54 @@
+{
+  "name": "ssh-manager",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Encrypted SSH connection manager for Muxy",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node scripts/copy-manifest.mjs",
+    "test": "node --test",
+    "check": "node --test && vite build && node scripts/copy-manifest.mjs && node scripts/validate-local.mjs"
+  },
+  "devDependencies": { "vite": "8.0.3" },
+  "muxy": {
+    "$schema": "https://raw.githubusercontent.com/muxy-app/muxy/main/docs/extensions/schema/manifest.schema.json",
+    "description": "Organize and launch SSH connections without installing software on remote hosts.",
+    "permissions": ["storage:read", "storage:write", "tabs:write", "panels:write", "panes:read", "panes:write", "projects:read", "projects:write"],
+    "background": "background.js",
+    "panels": [
+      {
+        "id": "ssh-manager",
+        "title": "SSH Manager",
+        "icon": { "svg": "assets/panel-icon.svg" },
+        "entry": "panel/index.html",
+        "position": "right",
+        "mode": "pinned",
+        "hiddenControls": ["position"]
+      }
+    ],
+    "commands": [
+      {
+        "id": "open-ssh-manager",
+        "title": "SSH Manager: Open",
+        "subtitle": "Open saved SSH connections",
+        "action": { "kind": "togglePanel", "panel": "ssh-manager" }
+      }
+    ],
+    "topbarItems": [
+      {
+        "id": "ssh-manager-launcher",
+        "icon": { "svg": "assets/panel-icon.svg" },
+        "tooltip": "Open SSH Manager",
+        "command": "open-ssh-manager"
+      }
+    ],
+    "marketplace": {
+      "author": "Muxy Community",
+      "github": "muxy-app",
+      "categories": ["productivity", "developer-tools"],
+      "icon": "assets/icon.svg",
+      "screenshots": ["assets/screenshot_1.png","assets/screenshot_2.png","assets/screenshot_3.png"]
+    }
+  }
+}
