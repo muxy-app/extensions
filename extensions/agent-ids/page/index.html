@@ -10,6 +10,7 @@
     button { background: var(--muxy-surface); color: var(--muxy-foreground); border: 1px solid var(--muxy-border); border-radius: 4px; padding: 3px 10px; }
     button:hover { background: var(--muxy-hover); }
     p { margin: 0 0 12px; }
+    #status { white-space: pre-line; }
     table { border-collapse: collapse; width: 100%; }
     th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--muxy-border); vertical-align: top; }
     th { color: var(--muxy-foreground-muted); font-weight: 600; }
@@ -17,6 +18,12 @@
     table + h2 { margin-top: 20px; }
     td.id { font-family: ui-monospace, Menlo, monospace; user-select: all; }
     .muted { color: var(--muxy-foreground-muted); }
+    button:disabled { color: var(--muxy-foreground-muted); background: var(--muxy-surface); }
+    input[type="text"] { width: 100%; box-sizing: border-box; background: var(--muxy-surface); color: var(--muxy-foreground); border: 1px solid var(--muxy-border); border-radius: 4px; padding: 2px 6px; font: 12px ui-monospace, Menlo, monospace; }
+    .actions { display: flex; gap: 8px; margin: 8px 0 12px; }
+    .error { font-weight: 600; }
+    #offers h2 + p, #commands h2 + p { margin-bottom: 4px; }
+    #commands { margin-top: 24px; }
   </style>
 </head>
 <body>
@@ -25,7 +32,9 @@
     <button id="refresh" type="button">Refresh</button>
   </header>
   <p id="status">Reading the tabs and the agents.</p>
+  <div id="offers"></div>
   <div id="rows"></div>
+  <div id="commands"></div>
   <script type="module" src="./main.js"></script>
 </body>
 </html>
