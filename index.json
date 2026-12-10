@@ -447,7 +447,7 @@
     {
       "name": "git",
       "description": "Official Git extension for Muxy — GitHub, Forgejo, and Gitea",
-      "version": "2.2.1",
+      "version": "2.2.2",
       "permissions": [
         "commands:exec",
         "panes:read",
@@ -475,14 +475,14 @@
       ],
       "official": true,
       "downloads": 189,
-      "published_at": "2026-12-06T15:01:53Z",
-      "sha256": "d87c02e876f0f68f574aa58e18093505147c306ae1c8f12f2a58446ab0813886",
-      "size": 12075600,
-      "download_url": "https://github.com/muxy-app/extensions/releases/download/git%402.2.1/git-2.2.1.zip",
-      "icon_url": "https://github.com/muxy-app/extensions/releases/download/git%402.2.1/icon.svg",
+      "published_at": "2026-12-10T09:34:45Z",
+      "sha256": "32b8a8ddc5114f286bd570bac411af58dfddd4f2f52dd5e2a60cb72b4cf1e503",
+      "size": 12077657,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/git%402.2.2/git-2.2.2.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/git%402.2.2/icon.svg",
       "screenshot_urls": [
-        "https://github.com/muxy-app/extensions/releases/download/git%402.2.1/screenshot-1.png",
-        "https://github.com/muxy-app/extensions/releases/download/git%402.2.1/screenshot-2.png"
+        "https://github.com/muxy-app/extensions/releases/download/git%402.2.2/screenshot-1.png",
+        "https://github.com/muxy-app/extensions/releases/download/git%402.2.2/screenshot-2.png"
       ]
     },
     {
