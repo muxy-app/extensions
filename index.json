@@ -156,7 +156,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 5,
+      "downloads": 6,
       "published_at": "2026-12-03T17:33:40Z",
       "sha256": "a80dea2d06ce248435e0c759fe558bdc7b29f224bed25ef8834e7588a4e2fb9d",
       "size": 113534,
@@ -396,7 +396,7 @@
         "explorer"
       ],
       "official": true,
-      "downloads": 298,
+      "downloads": 310,
       "published_at": "2026-12-06T11:15:03Z",
       "sha256": "9e8142a66ce4ca27244a6f374779c89b4980db937d13fbc0f628197dc4bbd15e",
       "size": 28147482,
@@ -474,7 +474,7 @@
         "source-control"
       ],
       "official": true,
-      "downloads": 179,
+      "downloads": 189,
       "published_at": "2026-12-06T15:01:53Z",
       "sha256": "d87c02e876f0f68f574aa58e18093505147c306ae1c8f12f2a58446ab0813886",
       "size": 12075600,
@@ -543,7 +543,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 3,
+      "downloads": 4,
       "published_at": "2026-11-26T20:24:45Z",
       "sha256": "59396b21c2779d746867da98c2c50ff6c29bb504d5159dc525aa6b5a6b781f12",
       "size": 756566,
@@ -731,7 +731,7 @@
         "localization"
       ],
       "official": false,
-      "downloads": 23,
+      "downloads": 25,
       "published_at": "2026-11-26T20:25:05Z",
       "sha256": "e220f60b9e03f54467a3e4444d1adf423c5855c38274fd50f72a5226c98560ef",
       "size": 1106337,
@@ -744,7 +744,7 @@
     {
       "name": "linear",
       "description": "Browse your Linear issues, view and edit an issue in a tab, and create issues — without leaving Muxy.",
-      "version": "0.8.1",
+      "version": "0.8.2",
       "permissions": [
         "panels:write",
         "tabs:write",
@@ -770,13 +770,13 @@
       ],
       "official": false,
       "downloads": 1,
-      "published_at": "2026-11-26T20:25:10Z",
-      "sha256": "80fd5ff1b0ee082c330462ee5b918d09789f2875188e24fb9567104250ede853",
-      "size": 1956214,
-      "download_url": "https://github.com/muxy-app/extensions/releases/download/linear%400.8.1/linear-0.8.1.zip",
-      "icon_url": "https://github.com/muxy-app/extensions/releases/download/linear%400.8.1/icon.svg",
+      "published_at": "2026-12-10T09:33:40Z",
+      "sha256": "38166df43b2eebec4c91dc12334871856176b91b7609d5e8aef4bfb9fbd15b37",
+      "size": 1959063,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/linear%400.8.2/linear-0.8.2.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/linear%400.8.2/icon.svg",
       "screenshot_urls": [
-        "https://github.com/muxy-app/extensions/releases/download/linear%400.8.1/screenshot-1.png"
+        "https://github.com/muxy-app/extensions/releases/download/linear%400.8.2/screenshot-1.png"
       ]
     },
     {
@@ -1341,7 +1341,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 9,
+      "downloads": 11,
       "published_at": "2026-12-04T20:00:47Z",
       "sha256": "2016374a01e35da6eae6253ea5fde7d316af8020a3a657cdbb26eb3b4fe1cb07",
       "size": 1685370,
