@@ -21,7 +21,7 @@ const folderKey = (s) => { let h = 0x811c9dc5; for (const c of String(s)) { h ^=
  * agent would receive "--flag value" as a single argument. Empty values drop out in zsh, bash and sh alike. */
 const BUILTIN_AGENTS = [
   { id: "claude", name: "Claude Code", command: 'claude ${WD_MODEL:+--model} ${WD_MODEL:+"$WD_MODEL"} ${WD_EFFORT:+--effort} ${WD_EFFORT:+"$WD_EFFORT"} "$(cat {file})"', models: ["opus", "sonnet", "haiku"], efforts: ["low", "medium", "high", "xhigh", "max"] },
-  { id: "codex", name: "Codex", command: 'codex ${WD_MODEL:+-m} ${WD_MODEL:+"$WD_MODEL"} ${WD_EFFORT:+-c} ${WD_EFFORT:+"model_reasoning_effort=$WD_EFFORT"} "$(cat {file})"', models: [], efforts: ["low", "medium", "high"] },
+  { id: "codex", name: "Codex", command: 'codex ${WD_MODEL:+-m} ${WD_MODEL:+"$WD_MODEL"} ${WD_EFFORT:+-c} ${WD_EFFORT:+"model_reasoning_effort=$WD_EFFORT"} "$(cat {file})"', models: ["gpt-5.4", "gpt-5.4-mini", "gpt-5.3-codex"], efforts: ["minimal", "low", "medium", "high", "xhigh"] },
   { id: "opencode", name: "OpenCode", command: 'opencode ${WD_MODEL:+-m} ${WD_MODEL:+"$WD_MODEL"} --prompt "$(cat {file})"', models: [], efforts: [] },
   { id: "cursor", name: "Cursor Agent", command: 'cursor-agent ${WD_MODEL:+--model} ${WD_MODEL:+"$WD_MODEL"} "$(cat {file})"', models: [], efforts: [] },
   { id: "copilot", name: "Copilot CLI", command: 'copilot ${WD_MODEL:+--model} ${WD_MODEL:+"$WD_MODEL"} -i "$(cat {file})"', models: [], efforts: [] },
@@ -30,8 +30,8 @@ const BUILTIN_AGENTS = [
    * Now: it passes -m / -e like the other agents, with the effort values `xita chat --help` documents.
    * Why: the CLI does accept both (`xita chat --help`: -m/--model, -e/--effort none|low|medium|high|xhigh|max|ultra),
    *      so marking it as unsupported blocked a choice the agent can actually take.
-   * Affects: XITA launches only. Models stay free text: they come from the user's own providers (`provider/model`,
-   *          see `xita models`), so there is no fixed list to offer. */
+   * Affects: XITA launches only. Its model dropdown is filled at run time from `xita models` (see DYNAMIC_MODELS),
+   *          because the models come from the user's own providers (`provider/model`), not a fixed list. */
   { id: "xita", name: "XITA", command: 'xita chat ${WD_MODEL:+-m} ${WD_MODEL:+"$WD_MODEL"} ${WD_EFFORT:+-e} ${WD_EFFORT:+"$WD_EFFORT"} "$(cat {file})"', models: [], efforts: ["none", "low", "medium", "high", "xhigh", "max", "ultra"] },
 ];
 /* An override that is just an earlier built-in command (the first release's, or the one-word-flag form above) is not a
@@ -46,6 +46,72 @@ const OLD_BUILTIN_COMMANDS = new Set([
 ]);
 const usesModel = (a) => a.command.includes("WD_MODEL");
 const usesEffort = (a) => a.command.includes("WD_EFFORT");
+
+/* Before: the run dialog's model / effort fields were free text with a datalist hint, and only Claude had a model list.
+ * Now: CLIs that can list their own models are read at run time (`xita models`, `opencode models`) and the dialog shows
+ *      a dropdown whenever a list is known (built-in `models` / `efforts` or a fetched one); free text stays for agents
+ *      without a list (custom commands, CLIs whose models are not enumerable).
+ * Why: the owner asked to pick the model and effort from a list that follows the selected CLI, and provider-based CLIs
+ *      (XITA, OpenCode) only have a real list through the CLI itself.
+ * Affects: the "Run with an agent" dialog only; the command templates, $WD_MODEL / $WD_EFFORT and saved defaults are
+ *          unchanged. The list is fetched once per session (cached), so a newly added provider shows after a reload. */
+const DYNAMIC_MODELS = {
+  xita: {
+    shell: "xita models",
+    /* `xita models` prints provider header lines ("name · kind · url") with the models indented under them. */
+    parse: (out) => {
+      const items = []; let provider = "";
+      for (const line of String(out || "").split("\n")) {
+        if (!line.trim()) continue;
+        if (/^\s/.test(line)) {
+          const m = line.trim().split(/\s{2,}/)[0].split("(")[0].trim();
+          if (m && provider) items.push({ value: `${provider}/${m}`, label: m, group: provider });
+        } else if (line.includes("·")) provider = line.split("·")[0].replace(/`/g, "").trim();
+      }
+      return items;
+    },
+  },
+  opencode: {
+    shell: "opencode models",
+    /* `opencode models` prints plain "provider/model" lines. */
+    parse: (out) => String(out || "").split("\n").map((l) => l.trim()).filter((l) => /^[\w.-]+\/[\w.-]+$/.test(l)),
+  },
+};
+const dynamicModelCache = {};
+/* The model list read from a CLI at run time, or null when the CLI has none to read (built-in list or free text
+ * instead). A failed or empty run returns [] and is cached too, so the field falls back to free text for the session. */
+async function cliModelList(id) {
+  if (!(id in DYNAMIC_MODELS)) return null;
+  if (id in dynamicModelCache) return dynamicModelCache[id];
+  let items = [];
+  try {
+    const r = await muxy.exec({ shell: DYNAMIC_MODELS[id].shell, timeoutMs: 20000 });
+    if (r.exitCode === 0) items = DYNAMIC_MODELS[id].parse(r.stdout);
+  } catch { /* not installed, offline or not approved: the field falls back to free text */ }
+  dynamicModelCache[id] = items;
+  return items;
+}
+
+/* A model / effort field: a dropdown when the agent has a known list (built-in or fetched, with optgroups for provider
+ * groups), free text otherwise. The saved value is always offered as an option, so an older default never silently
+ * disappears; the empty first option means "the agent's own default". */
+function choiceControl(items, saved, placeholder) {
+  const opts = (items || []).map((i) => (typeof i === "string" ? { value: i } : i));
+  /* no list at all: always free text (a saved value alone must not shrink the field to two options) */
+  if (!opts.length) return el("input", { type: "text", placeholder, value: saved || "" });
+  if (saved && !opts.some((o) => o.value === saved)) opts.unshift({ value: saved });
+  const sel = el("select", {});
+  sel.append(el("option", { value: "" }, tr("기본값")));
+  let group = null;
+  for (const o of opts) {
+    if (o.group) {
+      if (!group || group.getAttribute("label") !== o.group) { group = el("optgroup", { label: o.group }); sel.append(group); }
+      group.append(el("option", { value: o.value }, o.label || o.value));
+    } else { group = null; sel.append(el("option", { value: o.value }, o.label || o.value)); }
+  }
+  sel.value = saved || "";
+  return sel;
+}
 
 /* Stored as { custom: [{id,name,command}], overrides: {builtinId: command}, last: id, defaultAgent: id,
  * prefs: {agentId: {model, effort}} }. The default agent wins over the last one used. */
@@ -138,8 +204,10 @@ async function agentForm({ verb, placeholder, buildPrompt, actions }) {
 /* ---------- UI: "which agent, model, effort" dialog shown before an agent is started ---------- */
 
 /* Resolves { agent, model, effort, extra, copyEnv } or null when cancelled. Starts from the saved defaults; the checkbox
- * stores the chosen agent / model / effort as the new defaults. `note` is a short line under the title. `copyEnv` (issue
- * runs) adds a ticked-by-default option to copy the checkout's git-ignored .env files into the new worktree. */
+ * stores the chosen agent / model / effort as the new defaults. Model and effort are dropdowns whose options follow the
+ * selected CLI (its own model list when it can be read, see cliModelList; free text for agents without a list). `note`
+ * is a short line under the title. `copyEnv` (issue runs) adds a ticked-by-default option to copy the checkout's
+ * git-ignored .env files into the new worktree. */
 async function askAgentRun({ title, note, extraPlaceholder, copyEnv }) {
   const { list, last, prefs } = await loadAgents();
   return new Promise((resolve) => {
@@ -148,23 +216,27 @@ async function askAgentRun({ title, note, extraPlaceholder, copyEnv }) {
     overlay.append(dialog);
     const sel = el("select", {}); for (const a of list) sel.append(el("option", { value: a.id }, a.name));
     sel.value = last;
-    const model = el("input", { type: "text", list: "wd-models", placeholder: tr("기본 모델") });
-    const effort = el("input", { type: "text", list: "wd-efforts", placeholder: tr("기본 effort") });
-    const dlM = el("datalist", { id: "wd-models" }), dlE = el("datalist", { id: "wd-efforts" });
+    const modelField = el("div", { class: "field grow" }, el("label", {}, tr("모델")));
+    const effortField = el("div", { class: "field grow" }, el("label", {}, tr("effort")));
     const hint = el("div", { class: "meta" });
     const extra = el("textarea", { placeholder: extraPlaceholder || tr("에이전트에게 덧붙일 지시 (선택)") });
     const keep = el("input", { type: "checkbox" });
     const envBox = el("input", { type: "checkbox", checked: true });
-    const apply = () => {
+    let model = el("input", { type: "text" }), effort = el("input", { type: "text" });
+    /* Rebuilds both fields for the selected agent: a dropdown when a list is known (the CLI's own models are fetched),
+     * free text otherwise. Reset on every agent change, the way the datalist version was. */
+    const apply = async () => {
       const a = list.find((x) => x.id === sel.value), pf = prefs[a.id] || {};
       const meta = BUILTIN_AGENTS.find((b) => b.id === a.id) || {};
-      model.value = pf.model || ""; effort.value = pf.effort || "";
+      const dynamic = await cliModelList(a.id);
+      model = choiceControl(dynamic && dynamic.length ? dynamic : (meta.models || []), pf.model || "", tr("기본 모델"));
+      effort = choiceControl(meta.efforts || [], pf.effort || "", tr("기본 effort"));
       model.disabled = !usesModel(a); effort.disabled = !usesEffort(a);
-      dlM.replaceChildren(...(meta.models || []).map((m) => el("option", { value: m })));
-      dlE.replaceChildren(...(meta.efforts || []).map((m) => el("option", { value: m })));
+      modelField.replaceChildren(el("label", {}, tr("모델")), model);
+      effortField.replaceChildren(el("label", {}, tr("effort")), effort);
       hint.textContent = usesModel(a) || usesEffort(a) ? "" : tr("이 에이전트의 명령에는 $WD_MODEL / $WD_EFFORT가 없어서 모델·effort 선택은 적용되지 않아요. 에이전트 관리에서 명령에 넣을 수 있어요.");
     };
-    sel.addEventListener("change", apply);
+    sel.addEventListener("change", () => { apply(); });
     apply();
     const done = (v) => { overlay.remove(); resolve(v); };
     const go = el("button", { class: "btn primary", onclick: async () => {
@@ -179,8 +251,8 @@ async function askAgentRun({ title, note, extraPlaceholder, copyEnv }) {
     } }, tr("시작"));
     dialog.append(el("div", { class: "dhead" }, el("b", {}, title)), note ? el("div", { class: "meta" }, note) : null,
       el("div", { class: "field" }, el("label", {}, tr("에이전트")), sel),
-      el("div", { class: "tools" }, el("div", { class: "field grow" }, el("label", {}, tr("모델")), model), el("div", { class: "field grow" }, el("label", {}, tr("effort")), effort)),
-      dlM, dlE, hint, extra,
+      el("div", { class: "tools" }, modelField, effortField),
+      hint, extra,
       copyEnv ? el("label", { class: "tools" }, envBox, tr("git에서 무시하는 .env 파일을 워크트리로 복사")) : null,
       el("label", { class: "tools" }, keep, tr("이 선택을 기본값으로 저장")),
       el("div", { class: "row" }, el("button", { class: "btn", onclick: () => done(null) }, tr("취소")), go));

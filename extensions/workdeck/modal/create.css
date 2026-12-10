@@ -10,6 +10,9 @@
 .ppitem.msg { align-items: flex-start; gap: 8px; }
 .ppitem.msg .title { white-space: normal; }
 .kakao { display: flex; flex-direction: column; gap: 8px; }
+/* The "AI로 이슈 정리" row stays on screen while the message list scrolls: a hundred messages push it far below
+ * otherwise, and it looks like the button disappeared. */
+.kakao > .sticky-go { position: sticky; bottom: 0; margin: 0 -16px -16px; padding: 8px 16px 12px; background: var(--muxy-surface); border-top: 1px solid var(--muxy-border); }
 .kakao .row { display: flex; gap: 6px; justify-content: flex-end; }
 .kakao textarea { min-height: 70px; }
 .editor { display: flex; flex-direction: column; gap: 8px; }
