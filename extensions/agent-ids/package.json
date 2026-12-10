@@ -1,6 +1,6 @@
 {
   "name": "agent-ids",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,14 +8,18 @@
     "test": "node scripts/build.mjs && node --test test/*.test.js"
   },
   "muxy": {
-    "description": "Shows the agent and the conversation ID in each terminal tab. It types nothing.",
+    "description": "Shows the agent and the conversation ID in each terminal tab, and resumes agents after a server restart when you click Resume.",
     "marketplace": {
       "github": "selyafi",
       "categories": ["ai", "developer-tools"],
       "icon": "assets/icon.svg",
       "screenshots": ["assets/screenshot-1.png"]
     },
-    "permissions": ["tabs:read", "tabs:write", "panes:read", "projects:read", "commands:exec"],
+    "permissions": [
+      "agents:read", "commands:exec", "panes:read", "panes:write", "projects:read", "storage:read", "storage:write", "tabs:read", "tabs:write"
+    ],
+    "background": "src/background.js",
+    "events": ["agent.status", "pane.created", "pane.closed"],
     "tabTypes": [{ "id": "agents", "title": "Agents", "entry": "page/index.html" }],
     "commands": [
       { "id": "show", "title": "Agent IDs: Show agents", "action": { "kind": "openTab", "tabType": "agents" } }
