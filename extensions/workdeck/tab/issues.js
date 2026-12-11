@@ -228,8 +228,9 @@ async function showGithubMulti(picked) {
   ds.map((d) => ({ num: "#" + d.number, title: d.title })));
 }
 
-/* Linear: each ticked issue brings its open sub-issues, as a group run does. All of them may be commented on through the
- * outbox; the review state is passed only when every issue is in the same team (the relay takes one state id). */
+/* Linear: each ticked issue brings its open sub-issues, as a group run does. All of them may be worked on through the
+ * outbox (linearTracker); review is asked for by state name per team. The relay's stateId is still filled when every
+ * issue is in one team, for lines in the older {"stateId"} form. */
 async function showLinearMulti(picked) {
   const ds = (await Promise.all(picked.map((it) => linear(LN_DETAIL, { id: it.raw.id })))).map((r) => r.issue);
   const open = (d) => d.children.nodes.filter((k) => k.state.type !== "completed" && k.state.type !== "canceled");
@@ -240,17 +241,7 @@ async function showLinearMulti(picked) {
   const oneTeam = new Set(ds.map((d) => d.team.key)).size === 1;
   const review = oneTeam ? ds[0].team.states.nodes.find((x) => /review|리뷰|검토/i.test(x.name) && x.type !== "completed" && x.type !== "canceled") : null;
   const key = "multi-" + nums.join("-");
-  const outbox = `~/.local/share/workdeck/run/${outboxName(key)}`;
-  const reviewLine = review ? `To move an issue to review, use stateId "${review.id}" ("${review.name}").`
-    : oneTeam ? "No state named like Review was found in this team; do not send a state line, say so in a comment instead."
-      : "These issues belong to different teams, so no review state can be set from here; do not send a state line, say in each completion comment that the issue is waiting for review.";
-  const tracker = `Linear issues ${ds.map((d) => `${d.identifier} (${d.url})`).join(", ")}${ids.length > nums.length ? `; with their open sub-issues: ${ids.filter((x) => !nums.includes(x)).join(", ")}` : ""}.
-Do not call Linear yourself, do not use the Linear MCP tools, and do not read or use any API key. Workdeck posts on your behalf.
-Append one JSON line per action to ${outbox} (append with >> so nothing is lost; the folder is private to your account):
-  comment: {"kind":"comment","issue":"<one of the allowed values>","body":"markdown text"}
-  review:  {"kind":"state","issue":"<one of the allowed values>","stateId":"<the id below>"}
-Allowed issue values: ${ids.join(", ")}. Anything else is skipped. ${reviewLine}
-Workdeck picks the lines up within a few seconds; you do not need to wait for them.`;
+  const tracker = linearTracker(`Linear issues ${ds.map((d) => `${d.identifier} (${d.url})`).join(", ")}${ids.length > nums.length ? `; with their open sub-issues: ${ids.filter((x) => !nums.includes(x)).join(", ")}` : ""}.`, key, ids, ds);
   renderMulti({ num: multiLabel(nums), title: ds[0].title, branchName: multiBranch(nums), marks: ids, tracker,
     relay: { key, issues, stateId: review ? review.id : null },
     buildPrompt: (extra, env) => multiIssuePrompt("Linear", ds.map((d) => ({ title: d.title, num: d.identifier, url: d.url, body: d.description, comments: d.comments.nodes.map((c) => ({ who: (c.user || {}).name, body: c.body })), children: open(d) })), extra, env) },
@@ -258,6 +249,39 @@ Workdeck picks the lines up within a few seconds; you do not need to wait for th
 }
 
 /* ---------------- prompts handed to agents ---------------- */
+
+/* The Linear part of an issue prompt: what the agent may do through Workdeck's outbox, and where the answers come back.
+ * Before: the single-issue and the multi-issue runs each carried their own copy, listing two actions (comment, move to
+ *         one review state id), and a multi-team set got no review move at all.
+ * Now: one text for both, listing every action relayIssueOutbox carries out (sidebar/shared.js). Review is asked for by
+ *      state name, per team, so a set from several teams can be moved too.
+ * Why: the owner wanted the agent to do the tracker work without asking them each time.
+ * Affects: Linear issue prompts only; GitHub issue prompts still use `gh` directly. `ds`: the run's issues with their
+ *          team and its states (LN_DETAIL). */
+function linearTracker(head, key, ids, ds) {
+  const dir = "~/.local/share/workdeck/run/";
+  const reviews = [];
+  for (const d of ds) {
+    if (reviews.some((x) => x.team === d.team.key)) continue;
+    const r = d.team.states.nodes.find((x) => /review|리뷰|검토/i.test(x.name) && x.type !== "completed" && x.type !== "canceled" && x.type !== "duplicate");
+    reviews.push({ team: d.team.key, name: r ? r.name : null });
+  }
+  const ex = ids[0];
+  return `${head}
+Do not call Linear yourself, do not use the Linear MCP tools, and do not read or use any API key. Workdeck makes the Linear calls for you.
+Append one JSON line per action to ${dir}${outboxName(key)} (append with >> so nothing is lost; the folder is private to your account). An optional "ref" (any short text) lets you find the answer later.
+  comment:   {"kind":"comment","issue":"${ex}","body":"markdown"}
+  state:     {"kind":"state","issue":"${ex}","state":"<state name>"}   any state of the issue's team except done / canceled / duplicate ones
+  sub-issue: {"kind":"subissue","parent":"${ex}","title":"…","description":"markdown","ref":"s1"}   created in the parent's team and project; afterwards you may comment on it and change its state
+  link:      {"kind":"link","issue":"${ex}","url":"https://…","title":"PR #12"}
+  label:     {"kind":"label","issue":"${ex}","label":"<existing label name>"}   labels are not created from here
+  relate:    {"kind":"relate","issue":"${ex}","related":"<KEY-n>","type":"related"}   type related or blocks; the other issue must be in the same team
+  read:      {"kind":"read","issue":"<KEY-n>","ref":"r1"}   any issue of the same team: title, state, description, sub-issues, last comments
+Issues you may change: ${ids.join(", ")}, plus sub-issues you create. Anything else is refused.
+Review states: ${reviews.map((r) => (r.name ? `team ${r.team} "${r.name}"` : `team ${r.team} has none (say in your completion comment that the issue waits for review)`)).join("; ")}.
+Answers: Workdeck appends one JSON line per handled action to ${dir}${resultName(key)} within a few seconds: {"ref","kind","ok","error"}, plus "created" (the new key) for a sub-issue and "issueData" for a read. Check it when you need an answer; otherwise you do not need to wait.
+Leave these to the user: marking issues done or canceled, deleting, reassigning, editing titles or descriptions.`;
+}
 
 /* Body, comments and open sub-issues of one issue, as lines of the prompt. */
 function issueBody(d) {
@@ -490,17 +514,9 @@ async function showLinear(it) {
   btns.push(...stateBtns, projBtn, send, web);
   const review = d.team.states.nodes.find((x) => /review|리뷰|검토/i.test(x.name) && x.type !== "completed" && x.type !== "canceled");
   const ids = [d.identifier, ...openKids.map((k) => k.identifier)];
-  const outbox = `~/.local/share/workdeck/run/${outboxName(d.identifier)}`;
-  const reviewLine = review ? `To move an issue to review, use stateId "${review.id}" ("${review.name}").` : "No state named like Review was found in this team; do not send a state line, say so in a comment instead.";
   /* The agent gets a file to write to, not the tracker key: the issue body is untrusted input, so the component reading
    * it must not hold the credential. Workdeck reads the file, checks it and posts (see relayIssueOutbox). */
-  const tracker = `Linear issue ${d.identifier} (${d.url}), team ${d.team.key}${openKids.length ? `; sub-issues: ${openKids.map((k) => k.identifier).join(", ")}` : ""}.
-Do not call Linear yourself, do not use the Linear MCP tools, and do not read or use any API key. Workdeck posts on your behalf.
-Append one JSON line per action to ${outbox} (append with >> so nothing is lost; the folder is private to your account):
-  comment: {"kind":"comment","issue":"${d.identifier}","body":"markdown text"}
-  review:  {"kind":"state","issue":"${d.identifier}","stateId":"<the id below>"}
-Allowed issue values: ${ids.join(", ")}. Anything else is skipped. ${reviewLine}
-Workdeck picks the lines up within a few seconds; you do not need to wait for them.`;
+  const tracker = linearTracker(`Linear issue ${d.identifier} (${d.url}), team ${d.team.key}${openKids.length ? `; sub-issues: ${openKids.map((k) => k.identifier).join(", ")}` : ""}.`, d.identifier, ids, [d]);
   const agent = issueAgentBox({ num: d.identifier, title: d.title, branchName: d.branchName, marks: ids, tracker,
     relay: { key: d.identifier, issues: [{ id: d.id, identifier: d.identifier }, ...openKids.map((k) => ({ id: k.id, identifier: k.identifier }))], stateId: review ? review.id : null },
     buildPrompt: (extra, env) => issuePrompt("Linear", { title: d.title, num: d.identifier, url: d.url, body: d.description, comments: d.comments.nodes.map((c) => ({ who: (c.user || {}).name, body: c.body })), children: openKids }, extra, env) });

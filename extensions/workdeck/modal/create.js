@@ -481,7 +481,8 @@ function messageStep(teams, redraw) {
       K.busy = false; redraw();
     } catch (e) { K.busy = false; go.textContent = tr("AI로 이슈 정리"); err.replaceChildren(kakaoErr(e)); paint(); }
   } }, tr("AI로 이슈 정리"));
-  box.append(el("div", { class: "tools" }, el("b", { class: "grow" }, K.room.title), el("button", { class: "btn", onclick: () => { K.room = null; redraw(); } }, tr("대화방 변경"))), bar, list, extra, aiPicker().node, el("div", { class: "hint" }, tr("'AI로 이슈 정리'를 누르면 선택한 메시지가 위에서 고른 AI 제공자로 전송돼요.")), err, el("div", { class: "row" }, moreImgs, more, go));
+  box.append(el("div", { class: "tools" }, el("b", { class: "grow" }, K.room.title), el("button", { class: "btn", onclick: () => { K.room = null; redraw(); } }, tr("대화방 변경"))), bar, list, extra, aiPicker().node, el("div", { class: "hint" }, tr("'AI로 이슈 정리'를 누르면 선택한 메시지가 위에서 고른 AI 제공자로 전송돼요.")));
+  box.append(el("div", { class: "sticky-go" }, err, el("div", { class: "row" }, moreImgs, more, go)));
   if (K.messages.length) paint();
   else {
     list.replaceChildren(el("div", { class: "loading" }, tr("메시지를 불러오는 중…")));

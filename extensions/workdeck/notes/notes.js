@@ -54,16 +54,21 @@ async function persist(note) {
 
 /* ---------- list ---------- */
 /* Which notes the list shows.
- * Before: a workspace-scoped tab showed only notes attached to the workspace itself.
- * Now: in a ws tab, "전체" also includes notes of every member project; "워크스페이스" keeps the ws-only view.
- * Why: the owner asked to see all notes of the workspace's projects in the all view.
- * Affects: ws-scoped tabs only; proj tabs and the unscoped all/global/ws/proj filters are unchanged. */
+ * Before: a workspace-scoped tab showed only notes attached to the workspace itself; later its "전체" view also took
+ *         the member projects' notes. A scoped tab never showed global notes, so a note saved as "전역" from a
+ *         project's or a workspace's notes tab was written to disk and then appeared nowhere in that tab.
+ * Now: global notes are listed in every tab — a project tab shows its own and the global ones, a ws tab's "전체" its
+ *      own, its member projects' and the global ones. "워크스페이스" in a ws tab stays the ws-only view.
+ * Why: the owner saved notes as global from the Home project's notes tab and saw nothing.
+ * Affects: scoped notes tabs only; the unscoped tab's all/global/ws/proj filters are unchanged. Each row already
+ *          carries its scope chip ("전역"), so the global ones are told apart. */
 function visible() {
   if (SC && SC.kind === "ws") {
     const members = S.members[SC.id] || [];
-    return S.notes.filter((n) => sameScope(n.scope, SC) || (S.filter === "all" && n.scope.kind === "proj" && members.includes(n.scope.id)));
+    return S.notes.filter((n) => sameScope(n.scope, SC) || (S.filter === "all" && (n.scope.kind === "global" || (n.scope.kind === "proj" && members.includes(n.scope.id)))));
   }
-  return S.notes.filter((n) => (SC ? sameScope(n.scope, SC) : S.filter === "all" || n.scope.kind === S.filter));
+  if (SC) return S.notes.filter((n) => sameScope(n.scope, SC) || n.scope.kind === "global");
+  return S.notes.filter((n) => S.filter === "all" || n.scope.kind === S.filter);
 }
 function renderList() {
   const items = visible();
@@ -113,6 +118,26 @@ function threadBlock(e) {
     (msgs.length || t.raw) ? el("details", {}, el("summary", {}, tr("대화 원문")), ...msgs, t.raw ? el("pre", {}, t.raw) : null) : null);
 }
 
+/* How a memo's body is shown.
+ * Before: the memo went through renderMarkdown, so blank lines vanished, "- " lines became bullets and bold/code marks were styled.
+ * Now: the text is shown exactly as typed (line breaks and blank lines kept, nothing reformatted); only http(s) URLs
+ *       become clickable links.
+ * Why: the owner wants a memo to read back exactly as it was entered.
+ * Affects: memo bodies in the notes tab only. The file on disk was already verbatim; the helper's thread summary is
+ *          still rendered as Markdown. */
+function memoText(x) {
+  const box = el("div", { class: "mtext" });
+  const re = /https?:\/\/[^\s<)]+/g;
+  let last = 0, m;
+  while ((m = re.exec(x))) {
+    if (m.index > last) box.append(x.slice(last, m.index));
+    box.append(mdLink(m[0], m[0]));
+    last = m.index + m[0].length;
+  }
+  if (last < x.length) box.append(x.slice(last));
+  return box;
+}
+
 function memoRow(e) {
   const busy = !!H;
   if (S.editId === e.id) {
@@ -136,7 +161,7 @@ function memoRow(e) {
       el("button", { class: "btn", title: tr("편집"), onclick: () => { S.editId = e.id; S.delId = null; renderNote(); } }, ico("pen")),
       el("button", { class: "btn", title: tr("삭제"), onclick: () => { S.delId = e.id; S.editId = null; renderNote(); } }, ico("trash")));
   return el("div", { class: "memo" }, el("time", {}, hhmm(e.ts)),
-    el("div", { class: "mb" }, e.x ? renderMarkdown(e.x) : (e.thread ? el("span", { class: "empty-note" }, tr("(작성 도우미 대화)")) : null),
+    el("div", { class: "mb" }, e.x ? memoText(e.x) : (e.thread ? el("span", { class: "empty-note" }, tr("(작성 도우미 대화)")) : null),
       e.issue ? el("div", { class: "meta" }, el("a", { href: "#", onclick: (ev) => { ev.preventDefault(); openUrl(e.issue.url); } }, e.issue.label)) : null, threadBlock(e)),
     acts);
 }
