@@ -88,7 +88,7 @@
         "ai"
       ],
       "official": false,
-      "downloads": 23,
+      "downloads": 24,
       "published_at": "2026-11-26T20:23:56Z",
       "sha256": "bf1f4ba93d943d939a796d26119d0847c2e9f9148b2fef37e685b30d382500e3",
       "size": 429709,
@@ -156,7 +156,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 6,
+      "downloads": 7,
       "published_at": "2026-12-03T17:33:40Z",
       "sha256": "a80dea2d06ce248435e0c759fe558bdc7b29f224bed25ef8834e7588a4e2fb9d",
       "size": 113534,
@@ -325,7 +325,7 @@
         "dockerfile"
       ],
       "official": false,
-      "downloads": 4,
+      "downloads": 6,
       "published_at": "2026-11-26T20:24:21Z",
       "sha256": "d135761f8b6b4c8c45f89c87c9ca3185a6de7d3524d59f00860896f3db4c2c45",
       "size": 1078107,
@@ -396,7 +396,7 @@
         "explorer"
       ],
       "official": true,
-      "downloads": 351,
+      "downloads": 358,
       "published_at": "2026-12-06T11:15:03Z",
       "sha256": "9e8142a66ce4ca27244a6f374779c89b4980db937d13fbc0f628197dc4bbd15e",
       "size": 28147482,
@@ -474,7 +474,7 @@
         "source-control"
       ],
       "official": true,
-      "downloads": 260,
+      "downloads": 269,
       "published_at": "2026-12-10T09:34:45Z",
       "sha256": "32b8a8ddc5114f286bd570bac411af58dfddd4f2f52dd5e2a60cb72b4cf1e503",
       "size": 12077657,
@@ -731,7 +731,7 @@
         "localization"
       ],
       "official": false,
-      "downloads": 34,
+      "downloads": 35,
       "published_at": "2026-11-26T20:25:05Z",
       "sha256": "e220f60b9e03f54467a3e4444d1adf423c5855c38274fd50f72a5226c98560ef",
       "size": 1106337,
@@ -1171,7 +1171,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 10,
+      "downloads": 11,
       "published_at": "2026-11-26T20:25:53Z",
       "sha256": "fa6dadc9e14262cbe14b871367b29956152b84382b968e92417c3961ec357eb6",
       "size": 454464,
