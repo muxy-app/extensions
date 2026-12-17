@@ -1,0 +1,61 @@
+{
+  "name": "md-preview",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "build": "vite build && node -e \"require('fs').copyFileSync('package.json','dist/package.json')\"",
+    "dev": "vite",
+    "test": "node --test test/*.test.mjs",
+    "install-ext": "node scripts/install.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1",
+    "vite": "^5.0.0"
+  },
+  "muxy": {
+    "$schema": "https://raw.githubusercontent.com/muxy-app/muxy/main/docs/extensions/schema/manifest.schema.json",
+    "description": "Styled Markdown preview tab for .md files",
+    "tabTypes": [
+      {
+        "id": "preview",
+        "title": "Markdown Preview",
+        "entry": "index.html"
+      }
+    ],
+    "fileOpeners": [
+      {
+        "id": "markdown",
+        "title": "Markdown preview",
+        "tabType": "preview",
+        "patterns": [
+          "*.md",
+          "*.markdown"
+        ],
+        "singleton": false
+      }
+    ],
+    "events": [
+      "file.changed"
+    ],
+    "permissions": [
+      "files:read",
+      "tabs:write"
+    ],
+    "marketplace": {
+      "author": "vikbert",
+      "github": "vikbert",
+      "categories": [
+        "productivity"
+      ],
+      "icon": "assets/icon.svg",
+      "screenshots": [
+        "assets/screenshot-1.png"
+      ]
+    }
+  },
+  "dependencies": {
+    "dompurify": "^3.5.0",
+    "marked": "^18.4.0"
+  }
+}
