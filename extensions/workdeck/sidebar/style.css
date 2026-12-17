@@ -248,6 +248,10 @@ body.dragging .row, body.dragging .group-head { cursor: grabbing; }
 .sec-btn { padding: 2px 4px; }
 .sec-btn.on { color: var(--muxy-accent); }
 .agent-row.idle .name { color: var(--muxy-foreground-muted); }
+/* finished while nobody was looking: bold, full colour and a dot until the row is clicked or its tab is shown */
+.agent-row.unseen .name { font-weight: 700; color: var(--muxy-foreground); }
+.agent-row.unseen .name::before { content: "●"; color: var(--muxy-accent); font-size: 8px; margin-right: 5px; vertical-align: 2px; }
+body.compact .agent-row.unseen > :first-child { box-shadow: 0 0 0 2px var(--muxy-accent); border-radius: 6px; }
 
 /* ---- v7.1: tighter tab indentation under Home and under every project ---- */
 .tabs { margin-left: 4px; padding-left: 2px; }

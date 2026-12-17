@@ -796,13 +796,22 @@ function isFocusedAgent(a) {
   return fits(a) && same.filter(fits).length === 1 ? true : false;
 }
 
+/* The agent's pane sits in the tab Muxy is showing right now (or is the focused terminal). */
+function isViewedAgent(a) {
+  const proj = data.projects.find((x) => x.id === a.projectID);
+  return isFocusedAgent(a)
+    || (!!proj && isCurrent(proj) && (data.projectTabs[a.projectID] || []).some((t) => t.isActive && (t.paneIDs || []).includes(a.paneID)));
+}
+
 /* Click on an agent row (or a subagent row, which goes to its parent): show the tab that pane lives in.
  * Before: it called agents.focus, which answers "ok" but does not move the focus for an agent Muxy does not recognize —
  *         so clicking a XITA row, and any subagent row, did nothing at all.
  * Now: switch to the pane's project, then to its tab. Both are covered by permissions already declared.
  * Why: the owner clicked a subagent row and nothing happened.
- * Affects: clicks on Agents rows. A row with no pane yet only switches project. */
+ * Affects: clicks on Agents rows. A row with no pane yet only switches project. Clicking also clears the row's
+ *          "finished, not looked at" mark (see trackUnseenAgents in core.js). */
 async function focusAgentRow(a) {
+  markAgentSeen(a);
   if (a.remote) { await openServerConnection(a.server); return; } // a remote agent has no pane here: open its connection
   if (a.sub) { await openSubagentTab(a); return; }
   const pane = (data.panes || []).find((p) => p.id === a.paneID);
@@ -863,10 +872,8 @@ function agentRow(a, showIdle) {
   const wt = (data.worktrees[a.projectID] || []).find((w) => w.id === a.worktreeID);
   const where = a.where || (wt && a.worktreeID !== a.projectID ? wt.branch || wt.name : null);
   const title = data.agentTitles[a.paneID];
-  // selected = the agent's pane sits in the tab Muxy is showing right now
-  const proj = data.projects.find((x) => x.id === a.projectID);
-  const selected = isFocusedAgent(a)
-    || (!!proj && isCurrent(proj) && (data.projectTabs[a.projectID] || []).some((t) => t.isActive && (t.paneIDs || []).includes(a.paneID)));
+  const selected = isViewedAgent(a);
+  const unseen = isUnseenAgent(a); // cleared once its tab is shown: see agentsSection
   const statusWord = { working: tr("작업 중"), waiting: tr("입력 대기"), idle: tr("대기") }[a.status] || a.status;
   const name = AGENT_BRAND[a.providerID] ? AGENT_BRAND[a.providerID][2] : a.providerID;
   const pane = (data.panes || []).find((p) => p.id === a.paneID);
@@ -875,7 +882,7 @@ function agentRow(a, showIdle) {
   const kidsKey = "sub:" + a.sess;
   const kidsClosed = !!state.collapsed[kidsKey];
   return el(
-    "div", { class: "row agent-row" + (a.sub ? " wt" : "") + (a.status === "idle" ? " idle" : "") + (selected ? " active" : "") + (a.remote ? " remote" : "") + (isStaleRemote(a) ? " stale" : ""), title: [title, own, p && p.name, where, a.remote ? tr("원격 서버 · {0}", a.server.name) : null, `${name} · ${statusWord}`].filter(Boolean).join("\n"), onclick: () => focusAgentRow(a).catch(failAlert(tr("에이전트 탭으로 이동하지 못했어요"))), oncontextmenu: (e) => { e.preventDefault(); agentMenu(e, a); } },
+    "div", { class: "row agent-row" + (a.sub ? " wt" : "") + (a.status === "idle" ? " idle" : "") + (selected ? " active" : "") + (a.remote ? " remote" : "") + (isStaleRemote(a) ? " stale" : "") + (unseen ? " unseen" : ""), title: [title, own, p && p.name, where, a.remote ? tr("원격 서버 · {0}", a.server.name) : null, `${name} · ${statusWord}`, unseen ? tr("아직 확인하지 않은 결과 · {0}", ageLabel(unseen)) : null].filter(Boolean).join("\n"), onclick: () => focusAgentRow(a).catch(failAlert(tr("에이전트 탭으로 이동하지 못했어요"))), oncontextmenu: (e) => { e.preventDefault(); agentMenu(e, a); } },
     agentBadge(a.providerID),
     a.remote ? remoteGlobe(a.server) : null,
     el("div", { class: "text" },
@@ -974,6 +981,9 @@ function remoteAgentsMenu(e) {
 function agentsSection() {
   const all = data.agents.filter((a) => !a.sub); // subagents follow their parent's row, not a group of their own
   if (!data.agents.length) return null;
+  // a finished agent whose tab is on screen now counts as looked at, whether or not its row is drawn (idle hidden,
+  // section folded)
+  for (const a of all) if (isUnseenAgent(a) && isViewedAgent(a)) queueMicrotask(() => markAgentSeen(a));
   const visible = state.showIdle ? all : all.filter((a) => a.status !== "idle");
   const toggle = el("button", {
     class: "sec-btn" + (state.showIdle ? " on" : ""),

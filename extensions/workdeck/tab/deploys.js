@@ -72,19 +72,34 @@ function setSummary(parts) { $("#summary").textContent = parts.filter(Boolean).j
 
 /* ---------- PR review ---------- */
 
+/* Which PRs the review list shows.
+ * Before: only open PRs (gh pr list --state open), with no way to see closed or merged ones.
+ * Now: a selector above the list picks 열림 / 머지됨 / 닫힘 / 전체. gh's "closed" also returns merged PRs, so 닫힘 keeps
+ *      only the ones closed without a merge. Rows of non-open PRs carry a state badge, and their detail hides
+ *      review submission and merge.
+ * Why: the owner wants to look back at closed PRs from the deploy manager.
+ * Affects: the PR review tab only; the default stays 열림, and the Actions tab's PR lookup is unchanged. */
+const PR_STATES = [["open", tr("열림")], ["merged", tr("머지됨")], ["closed", tr("닫힘")], ["all", tr("전체")]];
+const PR_STATE_BADGE = { MERGED: ["ok", tr("머지됨")], CLOSED: ["idle", tr("닫힘")] };
+function prStateBadge(state) { const b = PR_STATE_BADGE[state]; return b ? el("span", { class: "state " + b[0] }, b[1]) : null; }
+
 async function prs(quiet) {
-  const rows = await ghJSON(["pr", "list", "-R", D.slug, "--state", "open", "--limit", "40", "--json", "number,title,author,headRefName,baseRefName,isDraft,reviewDecision,statusCheckRollup,updatedAt,url,labels"]);
+  const want = D.prState || "open";
+  let rows = await ghJSON(["pr", "list", "-R", D.slug, "--state", want, "--limit", "40", "--json", "number,title,state,author,headRefName,baseRefName,isDraft,reviewDecision,statusCheckRollup,updatedAt,url,labels"]);
+  if (want === "closed") rows = rows.filter((r) => r.state === "CLOSED");
   D.prs = rows;
   D.active = rows.some((r) => checkSummary(r.statusCheckRollup).run > 0);
-  setSummary([tr("열린 PR {0}", rows.length), rows.filter((r) => r.reviewDecision === "REVIEW_REQUIRED").length ? tr("리뷰 필요 {0}", rows.filter((r) => r.reviewDecision === "REVIEW_REQUIRED").length) : null, D.active ? tr("체크 진행 중") : null]);
+  const stateLabel = PR_STATES.find((s) => s[0] === want)[1];
+  setSummary([want === "open" ? tr("열린 PR {0}", rows.length) : tr("{0} PR {1}", stateLabel, rows.length), rows.filter((r) => r.reviewDecision === "REVIEW_REQUIRED").length ? tr("리뷰 필요 {0}", rows.filter((r) => r.reviewDecision === "REVIEW_REQUIRED").length) : null, D.active ? tr("체크 진행 중") : null]);
+  const stateSeg = el("div", { class: "seg", style: "margin:8px 10px;flex:none;align-self:flex-start" }, ...PR_STATES.map(([v, label]) => el("button", { class: v === want ? "on" : "", onclick: () => { if (v === want) return; D.prState = v; D.selected = null; load(); } }, label)));
   const list = el("div", { class: "items" });
   const detail = el("div", { class: "detail" }, el("div", { class: "empty" }, tr("왼쪽에서 PR을 고르세요.")));
   const renderRows = () => list.replaceChildren(...(rows.length ? rows.map((r) => el("div", { class: "item" + (D.selected === r.number ? " on" : ""), onclick: () => { D.selected = r.number; renderRows(); showPr(r, detail); } },
     el("div", { class: "t" }, el("span", { class: "num" }, "#" + r.number), el("span", { class: "title" }, r.title),
       el("button", { class: "btn mini", title: tr("에이전트로 리뷰"), onclick: (e) => { e.stopPropagation(); D.selected = r.number; renderRows(); showPr(r, detail, true); } }, tr("▶ 리뷰"))),
-    el("div", { class: "meta" }, r.isDraft ? chip(tr("초안")) : null, reviewBadge(r.reviewDecision), checkBadge(r.statusCheckRollup), el("span", {}, `${r.headRefName} → ${r.baseRefName}`), el("span", {}, `${(r.author || {}).login || ""} · ${ago(r.updatedAt)}`)))) : [el("div", { class: "empty" }, tr("열린 PR이 없어요."))]));
+    el("div", { class: "meta" }, prStateBadge(r.state), r.isDraft ? chip(tr("초안")) : null, reviewBadge(r.reviewDecision), checkBadge(r.statusCheckRollup), el("span", {}, `${r.headRefName} → ${r.baseRefName}`), el("span", {}, `${(r.author || {}).login || ""} · ${ago(r.updatedAt)}`)))) : [el("div", { class: "empty" }, want === "open" ? tr("열린 PR이 없어요.") : tr("이 상태의 PR이 없어요."))]));
   renderRows();
-  view.replaceChildren(el("div", { class: "main" }, el("div", { class: "list" }, list), detail));
+  view.replaceChildren(el("div", { class: "main" }, el("div", { class: "list" }, stateSeg, list), detail));
   if (quiet && D.selected) { const r = rows.find((x) => x.number === D.selected); if (r) showPr(r, detail); }
 }
 
@@ -148,7 +163,7 @@ async function showPr(pr, detail, toAgent) {
     ] });
     detail.replaceChildren(
       el("h2", {}, `#${d.number} ${d.title}`),
-      el("div", { class: "bar" }, d.isDraft ? chip(tr("초안")) : null, reviewBadge(d.reviewDecision), checkBadge(d.statusCheckRollup), el("span", { class: "meta" }, `${d.headRefName} → ${d.baseRefName}`), el("span", { class: "meta" }, `${(d.author || {}).login || ""} · ${ago(d.createdAt)}`), d.mergeable === "CONFLICTING" ? el("span", { class: "state fail" }, tr("충돌")) : null,
+      el("div", { class: "bar" }, prStateBadge(d.state), d.isDraft ? chip(tr("초안")) : null, reviewBadge(d.reviewDecision), checkBadge(d.statusCheckRollup), el("span", { class: "meta" }, `${d.headRefName} → ${d.baseRefName}`), el("span", { class: "meta" }, `${(d.author || {}).login || ""} · ${ago(d.createdAt)}`), d.mergeable === "CONFLICTING" ? el("span", { class: "state fail" }, tr("충돌")) : null,
         el("button", { class: "btn", onclick: () => openUrl(d.url) }, tr("브라우저에서 열기"))),
       el("div", { class: "sec-title" }, tr("체크 · Actions 진행")),
       el("div", { class: "checks" }, ...(d.statusCheckRollup || []).map((c) => el("div", { class: "check" }, el("span", { class: "state " + checkState(c) }, { ok: tr("통과"), fail: tr("실패"), run: tr("진행"), idle: "-" }[checkState(c)]), el("span", {}, c.name || c.context), (c.detailsUrl || c.targetUrl) ? el("a", { href: "#", onclick: (e) => { e.preventDefault(); openUrl(c.detailsUrl || c.targetUrl); } }, tr("열기")) : null)), !(d.statusCheckRollup || []).length ? el("div", { class: "meta" }, tr("체크가 없어요")) : null),
@@ -160,9 +175,11 @@ async function showPr(pr, detail, toAgent) {
       el("div", { class: "sec-title" }, tr("리뷰 · 댓글")),
       ...prTimeline(d),
       el("div", { class: "sec-title" }, tr("에이전트에게 지시")), prAgent,
-      el("div", { class: "sec-title" }, tr("리뷰 제출")),
-      el("div", { class: "form" }, comment, msg, el("div", { class: "row" }, submit("--comment", tr("댓글만")), submit("--request-changes", tr("변경 요청"), true), submit("--approve", tr("승인")))),
-      el("div", { class: "sec-title" }, tr("머지")), el("div", { class: "bar" }, mergeSel, merge)
+      ...(d.state === "OPEN" ? [
+        el("div", { class: "sec-title" }, tr("리뷰 제출")),
+        el("div", { class: "form" }, comment, msg, el("div", { class: "row" }, submit("--comment", tr("댓글만")), submit("--request-changes", tr("변경 요청"), true), submit("--approve", tr("승인")))),
+        el("div", { class: "sec-title" }, tr("머지")), el("div", { class: "bar" }, mergeSel, merge),
+      ] : [])
     );
     if (toAgent) { const box = detail.querySelector(".agentbox"); if (box) { box.scrollIntoView({ block: "center" }); const go = box.querySelector(".btn.primary"); if (go) go.click(); } }
   } catch (e) { detail.replaceChildren(errorBox(e)); }

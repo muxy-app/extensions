@@ -266,6 +266,7 @@ async function readSubagent(parent, child) {
  *         can carry instructions aimed at the agent — an agent holding the key could be talked into misusing it.
  * Now: the prompt gives a file path and a line format instead of a key. Only comments and a state change on the issues
  *      this run was started for are accepted, and only the review state id the extension looked up.
+ *      (Widened later, see relayIssueOutbox: more kinds of action, still checked line by line, and a results file.)
  * Why: least privilege — the component that reads untrusted text must not hold the credential (confused deputy).
  * Affects: issue runs. The key stays in the user's shell, so an agent could still read it there; taking it out of the
  *          shell is a separate change to the user's environment. */
@@ -292,13 +293,31 @@ async function linearCall(query, variables = {}) {
   return body.data;
 }
 
-/* Reads one run's outbox and posts what it is allowed to post. `run` is { key, issues: [{id, identifier}], stateId }.
- * Handled lines are skipped by byte offset, kept in storage per run. A bad line is counted and skipped, not retried
- * forever. Returns { posted, skipped, error }. */
+/* Reads one run's outbox, carries out what it is allowed to do, and answers in a results file.
+ * `run` is { key, issues: [{id, identifier}], stateId } (stateId: the review state looked up when the run started).
+ * Before: two kinds of line — a comment, or a move to that one review state — on the run's own issues. The agent heard
+ *         nothing back, and the handled position was counted in characters while the file is read by bytes, so a
+ *         Korean comment shifted it and a line could be read again (posted twice) or cut in half.
+ * Now: comment; state (any state of the issue's team by name or id, except completed, canceled and duplicate ones); subissue
+ *      (under one of the run's issues, in its team and project; a created issue joins the run's issues, kept in storage
+ *      "issueOutboxCreated"); link (an http(s) URL attached to the issue); label (an existing label of the issue's team
+ *      or the workspace; none is created); relate (related or blocks, with an issue of the run's teams); read (an issue
+ *      of the run's teams: title, state, description and the last comments). Every handled line gets one JSON line in
+ *      outbox-<key>.result.jsonl (ok / error, the new key, the read issue), echoing an optional "ref". The position is
+ *      counted in bytes.
+ * Why: the owner wanted the agent to work through an issue without asking them to do the tracker part by hand.
+ * Affects: Linear issue runs. Still refused: done / canceled states, deleting, reassigning, editing titles or
+ *          descriptions, `duplicate` relations (Linear cancels the duplicate), issues of other teams, new labels. The
+ *          key still never reaches the agent. A bad line is answered with an error and not retried. */
 const OUTBOX_READ = `f="$HOME/${OUTBOX_SUBDIR}/$WD_OUTBOX"
 [ -f "$f" ] || exit 0
 tail -c +$((WD_OFFSET + 1)) "$f" | head -c 200000
 printf '\\n@@SIZE@@%s' "$(stat -f %z "$f" 2>/dev/null || echo 0)"`;
+const resultName = (key) => outboxName(key).replace(/\.jsonl$/, ".result.jsonl");
+const RESULT_APPEND = `umask 077; mkdir -p "$HOME/${OUTBOX_SUBDIR}" && cat >> "$HOME/${OUTBOX_SUBDIR}/$WD_RESULT"`;
+const utf8Len = (s) => new TextEncoder().encode(s).length;
+const LN_ISSUE_BRIEF = "id identifier url title team { id key } project { id } state { name type }";
+
 async function relayIssueOutbox(run) {
   const marks = (await safe(() => muxy.storage.get("issueOutbox"), {})) || {};
   const offset = Number(marks[run.key]) || 0;
@@ -306,29 +325,107 @@ async function relayIssueOutbox(run) {
   if (!r || r.exitCode !== 0) return { posted: 0, skipped: 0 };
   const at = r.stdout.lastIndexOf("\n@@SIZE@@");
   const text = at < 0 ? r.stdout : r.stdout.slice(0, at);
-  const allowed = new Map((run.issues || []).map((x) => [String(x.identifier).toUpperCase(), x.id]));
-  let posted = 0, skipped = 0, error = null;
   const lines = text.split("\n");
+  if (!lines.some((l, i) => l.trim() && i < lines.length - 1)) return { posted: 0, skipped: 0 };
+
+  const createdAll = (await safe(() => muxy.storage.get("issueOutboxCreated"), {})) || {};
+  const created = createdAll[run.key] || [];
+  const allowed = new Map([...(run.issues || []), ...created].map((x) => [String(x.identifier).toUpperCase(), x.id]));
+  const brief = new Map(); // identifier → issue, for this pass
+  const fetchIssue = async (ref) => {
+    const k = String(ref || "").toUpperCase();
+    if (!brief.has(k)) brief.set(k, (await linearCall(`query($id: String!) { issue(id: $id) { ${LN_ISSUE_BRIEF} } }`, { id: k })).issue || null);
+    return brief.get(k);
+  };
+  let teams = null; // ids of the teams the run's own issues belong to
+  const runTeams = async () => {
+    if (!teams) { teams = new Set(); for (const x of run.issues || []) { const i = await safe(() => fetchIssue(x.identifier), null, true); if (i) teams.add(i.team.id); } }
+    return teams;
+  };
+  const mine = (ref) => allowed.get(String(ref || "").toUpperCase());
+  const fail = (msg) => { throw new Error(msg); };
+
+  let posted = 0, skipped = 0, error = null;
+  const results = [];
   let consumed = offset;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (i === lines.length - 1 && !line.trim()) break; // a partial line: leave it for the next pass
-    consumed += line.length + 1;
+    consumed += utf8Len(line) + 1;
     if (!line.trim()) continue;
     let req = null;
-    try { req = JSON.parse(line); } catch { skipped++; continue; }
-    const id = allowed.get(String(req.issue || "").toUpperCase());
-    if (!id) { skipped++; continue; }
+    try { req = JSON.parse(line); } catch { skipped++; results.push({ ok: false, error: "not a JSON line" }); continue; }
+    const out = { ref: req.ref, kind: req.kind, issue: req.issue || req.parent };
     try {
-      if (req.kind === "comment" && typeof req.body === "string" && req.body.trim()) {
-        await linearCall(`mutation($id: String!, $b: String!) { commentCreate(input: { issueId: $id, body: $b }) { success } }`, { id, b: req.body.trim().slice(0, 20000) });
+      const kind = req.kind;
+      if (kind === "read") {
+        const t = await fetchIssue(req.issue);
+        if (!t) fail("no such issue");
+        if (!mine(t.identifier) && !(await runTeams()).has(t.team.id)) fail("only issues of this run's team can be read");
+        const full = (await linearCall(`query($id: String!) { issue(id: $id) { identifier title url description state { name } assignee { name } parent { identifier } children(first: 50) { nodes { identifier title state { name } } } comments(last: 15) { nodes { body createdAt user { name } } } } }`, { id: t.id })).issue;
+        if (full.description) full.description = full.description.slice(0, 20000);
+        out.issueData = full;
+      } else if (kind === "subissue") {
+        const parentId = mine(req.parent) || fail("parent must be one of this run's issues");
+        const title = String(req.title || "").trim();
+        if (!title) fail("title is required");
+        const p = await fetchIssue(req.parent);
+        const input = { teamId: p.team.id, parentId, title: title.slice(0, 250), description: String(req.description || "").slice(0, 20000) };
+        if (p.project) input.projectId = p.project.id;
+        const made = (await linearCall(`mutation($i: IssueCreateInput!) { issueCreate(input: $i) { success issue { id identifier url } } }`, { i: input })).issueCreate.issue;
+        created.push({ id: made.id, identifier: made.identifier });
+        allowed.set(made.identifier.toUpperCase(), made.id);
+        createdAll[run.key] = created;
+        await safe(() => muxy.storage.set("issueOutboxCreated", createdAll), null);
+        out.created = made.identifier; out.url = made.url;
         posted++;
-      } else if (req.kind === "state" && run.stateId && String(req.stateId || "") === run.stateId) {
-        await linearCall(`mutation($id: String!, $s: String!) { issueUpdate(id: $id, input: { stateId: $s }) { success } }`, { id, s: run.stateId });
+      } else {
+        const id = mine(req.issue) || fail("issue must be one of this run's issues: " + [...allowed.keys()].join(", "));
+        if (kind === "comment") {
+          const body = typeof req.body === "string" ? req.body.trim() : "";
+          if (!body) fail("body is required");
+          await linearCall(`mutation($id: String!, $b: String!) { commentCreate(input: { issueId: $id, body: $b }) { success } }`, { id, b: body.slice(0, 20000) });
+        } else if (kind === "state") {
+          const states = (await linearCall(`query($id: String!) { issue(id: $id) { team { states { nodes { id name type } } } } }`, { id })).issue.team.states.nodes;
+          const want = String(req.stateId || "") || null, name = String(req.state || "").trim().toLowerCase();
+          const s = states.find((x) => (want && x.id === want) || (name && x.name.toLowerCase() === name));
+          // done, canceled and duplicate all close the issue: those stay with the user
+          const closing = (x) => x.type === "completed" || x.type === "canceled" || x.type === "duplicate";
+          if (!s) fail("unknown state; this team has: " + states.filter((x) => !closing(x)).map((x) => x.name).join(", "));
+          if (closing(s)) fail(`"${s.name}" closes the issue (done / canceled / duplicate); leave that to the user`);
+          await linearCall(`mutation($id: String!, $s: String!) { issueUpdate(id: $id, input: { stateId: $s }) { success } }`, { id, s: s.id });
+          out.state = s.name;
+        } else if (kind === "link") {
+          const url = String(req.url || "").trim();
+          if (!/^https?:\/\/\S+$/i.test(url) || url.length > 2000) fail("url must be an http(s) address");
+          await linearCall(`mutation($id: String!, $u: String!, $t: String) { attachmentLinkURL(issueId: $id, url: $u, title: $t) { success } }`, { id, u: url, t: String(req.title || url).slice(0, 200) });
+        } else if (kind === "label") {
+          const name = String(req.label || "").trim();
+          if (!name) fail("label is required");
+          const t = await fetchIssue(req.issue);
+          const found = (await linearCall(`query($n: String!) { issueLabels(filter: { name: { eqIgnoreCase: $n } }) { nodes { id name team { id } } } }`, { n: name.slice(0, 80) })).issueLabels.nodes;
+          const l = found.find((x) => x.team && x.team.id === t.team.id) || found.find((x) => !x.team);
+          if (!l) fail(`no label "${name}" in this team or the workspace; labels are not created from here`);
+          await linearCall(`mutation($id: String!, $l: String!) { issueAddLabel(id: $id, labelId: $l) { success } }`, { id, l: l.id });
+          out.label = l.name;
+        } else if (kind === "relate") {
+          const type = String(req.type || "related");
+          if (type !== "related" && type !== "blocks") fail("type must be related or blocks");
+          const other = await fetchIssue(req.related);
+          if (!other) fail("no such related issue");
+          if (!mine(other.identifier) && !(await runTeams()).has(other.team.id)) fail("the related issue must be in this run's team");
+          await linearCall(`mutation($i: IssueRelationCreateInput!) { issueRelationCreate(input: $i) { success } }`, { i: { issueId: id, relatedIssueId: other.id, type } });
+        } else fail("unknown kind; use comment, state, subissue, link, label, relate or read");
         posted++;
-      } else skipped++;
-    } catch (e) { error = String((e && e.message) || e).slice(0, 200); skipped++; }
+      }
+      out.ok = true;
+    } catch (e) {
+      out.ok = false; out.error = String((e && e.message) || e).slice(0, 300);
+      error = out.error; skipped++;
+    }
+    results.push(out);
   }
+  if (results.length) await safe(() => muxy.exec({ shell: RESULT_APPEND, env: { WD_RESULT: resultName(run.key) }, stdin: results.map((x) => JSON.stringify(x)).join("\n") + "\n", timeoutMs: 15000 }), null);
   if (consumed > offset) { marks[run.key] = consumed; await safe(() => muxy.storage.set("issueOutbox", marks), null); }
   return { posted, skipped, error };
 }

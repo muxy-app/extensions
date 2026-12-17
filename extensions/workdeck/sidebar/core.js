@@ -11,7 +11,7 @@ const PALETTE = [
  * where root is the folder that was picked (used to draw a folder row above its repositories). */
 let state = { collapsed: {}, kinds: {}, expanded: {}, sizes: {}, showIdle: false, serverTabs: {}, managerTabs: {}, lastWt: {}, wsSort: "recent" };
 /* Live data pulled from Muxy. members: workspaceID -> project IDs, read from Muxy's desktop-state.json. */
-let data = { projects: [], branches: {}, worktrees: {}, agents: [], muxyAgents: [], xita: null, xitaChildren: [], agentTitles: {}, focus: null, panes: [], issueRuns: new Map(), paneScreen: new Map(), agentAlias: {}, subHidden: {}, projectTabs: {}, workspaces: [], members: {}, membersOK: false, focusHistory: [], projectMeta: {}, remoteAgents: [], remoteCache: {}, home: null, servers: [], serverStatus: {}, sidebars: null, query: "" };
+let data = { projects: [], branches: {}, worktrees: {}, agents: [], muxyAgents: [], xita: null, xitaChildren: [], agentTitles: {}, focus: null, panes: [], issueRuns: new Map(), paneScreen: new Map(), agentAlias: {}, subHidden: {}, projectTabs: {}, workspaces: [], members: {}, membersOK: false, focusHistory: [], projectMeta: {}, remoteAgents: [], remoteCache: {}, agentUnseen: {}, agentPrev: {}, home: null, servers: [], serverStatus: {}, sidebars: null, query: "" };
 
 const $ = (sel) => document.querySelector(sel);
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -41,6 +41,7 @@ async function loadState() {
   data.agentAlias = (await safe(() => muxy.storage.get("agentAlias"), {})) || {};
   data.subHidden = (await safe(() => muxy.storage.get("subHidden"), {})) || {};
   data.remoteCache = (await safe(() => muxy.storage.get("remoteAgents"), {})) || {}; // last read of each remote connection's agents
+  data.agentUnseen = (await safe(() => muxy.storage.get("agentUnseen"), {})) || {}; // finished agents not looked at yet
 }
 
 /* Tidies a finished subagent out of the list. Its log stays on disk; only the row goes.
@@ -450,6 +451,43 @@ function mergeAgents() {
     if (label) { data.agentTitles[a.paneID] = label; continue; }
     if (a.external && (!a.paneMatched || !data.agentTitles[a.paneID])) data.agentTitles[a.paneID] = a.title || "XITA · " + base(a.cwd);
   }
+  trackUnseenAgents();
+}
+
+/* "Finished, not looked at yet" on Agents rows.
+ * Before: an agent that finished its turn dropped into the idle (or waiting) group looking like every other idle row, so
+ *         a result nobody had read was easy to miss.
+ * Now: when a row goes from working to idle or waiting while its tab is not on screen, the moment is recorded and the
+ *      row is drawn bold with a dot (agentRow in view.js) until it is looked at: its row is clicked, or its tab is shown.
+ *      Working again clears it; the next finish marks it again. Kept in extension storage ("agentUnseen") so a reload
+ *      keeps the marks; marks older than seven days are dropped.
+ * Why: the owner wanted the idle agents they had not checked to stand out.
+ * Affects: top-level Agents rows only (not subagents). A finish that happens while the sidebar is not running (closed,
+ *          reloading) is not seen, since the previous state is only known in memory. */
+const UNSEEN_KEEP_MS = 7 * 24 * 3600 * 1000;
+const agentKey = (a) => (a.remote ? a.paneID : a.sess || a.paneID);
+const isUnseenAgent = (a) => (!a.sub && a.status !== "working" && data.agentUnseen[agentKey(a)]) || 0;
+const saveUnseen = () => safe(() => muxy.storage.set("agentUnseen", data.agentUnseen), undefined, true);
+function trackUnseenAgents() {
+  const now = Date.now();
+  let changed = false;
+  for (const k of Object.keys(data.agentUnseen)) if (now - data.agentUnseen[k] > UNSEEN_KEEP_MS) { delete data.agentUnseen[k]; changed = true; }
+  for (const a of data.agents) {
+    if (a.sub) continue;
+    const k = agentKey(a);
+    const prev = data.agentPrev[k];
+    if (a.status === "working" && data.agentUnseen[k]) { delete data.agentUnseen[k]; changed = true; }
+    else if (prev === "working" && a.status !== "working" && !isViewedAgent(a)) { data.agentUnseen[k] = now; changed = true; }
+    data.agentPrev[k] = a.status;
+  }
+  if (changed) saveUnseen();
+}
+function markAgentSeen(a) {
+  const k = agentKey(a);
+  if (!data.agentUnseen[k]) return;
+  delete data.agentUnseen[k];
+  saveUnseen();
+  render();
 }
 
 /* Reads the status line of every pane in a folder where a XITA process runs, and keeps the session id it prints.
