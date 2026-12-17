@@ -784,6 +784,34 @@
       ]
     },
     {
+      "name": "md-preview",
+      "description": "Styled Markdown preview tab for .md files",
+      "version": "0.1.0",
+      "permissions": [
+        "files:read",
+        "tabs:write"
+      ],
+      "author": {
+        "name": "vikbert",
+        "github": "vikbert"
+      },
+      "homepage": null,
+      "repository": null,
+      "categories": [
+        "productivity"
+      ],
+      "official": false,
+      "downloads": 0,
+      "published_at": "2026-12-17T17:06:12Z",
+      "sha256": "0f76d0af34bcc868399b0e1c3c3d2d7be46f3b718fc17836e5242ed07ded0a63",
+      "size": 243823,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/md-preview%400.1.0/md-preview-0.1.0.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/md-preview%400.1.0/icon.svg",
+      "screenshot_urls": [
+        "https://github.com/muxy-app/extensions/releases/download/md-preview%400.1.0/screenshot-1.png"
+      ]
+    },
+    {
       "name": "newapi-usage",
       "description": "Multi-site NewAPI and Sub2API usage monitor — balance, consumption, and status at a glance",
       "version": "1.1.0",
