@@ -1251,6 +1251,35 @@
       ]
     },
     {
+      "name": "touchbar",
+      "description": "Your agents on the Touch Bar: who needs you, who's working, and a tap to jump to any of them",
+      "version": "0.1.0",
+      "permissions": [
+        "commands:exec"
+      ],
+      "author": {
+        "name": "John Bootle",
+        "github": "justjohn101"
+      },
+      "homepage": null,
+      "repository": null,
+      "categories": [
+        "ai",
+        "agents",
+        "productivity"
+      ],
+      "official": false,
+      "downloads": 0,
+      "published_at": "2026-12-17T17:04:54Z",
+      "sha256": "50dd9b4d5ef4d365cc81b499939f8a603d8b8d9e89e3f2e54e965a786baa1d2a",
+      "size": 543621,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/touchbar%400.1.0/touchbar-0.1.0.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/touchbar%400.1.0/icon.svg",
+      "screenshot_urls": [
+        "https://github.com/muxy-app/extensions/releases/download/touchbar%400.1.0/screenshot-1.png"
+      ]
+    },
+    {
       "name": "vagrant",
       "description": "Monitor and control your Vagrant machines running in VirtualBox",
       "version": "0.2.0",
