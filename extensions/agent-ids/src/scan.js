@@ -4,9 +4,13 @@ const CLAUDE_UUID = new RegExp(UUID.source, "i");
 const HEX32 = /^[0-9a-f]{32}$/;
 const PID = /^[1-9]\d{0,9}$/;
 const INDEX = /^[1-9]\d{0,2}$/;
+// The index of a folder in the list that the scan reads: 0 to 63, because the list has at most 64 folders.
+const ROW = /^(?:\d|[1-5]\d|6[0-3])$/;
 const U64_MAX = "18446744073709551615";
 
-export const VERSION = "5";
+export const VERSION = "6";
+// How long one run of the collector may take. The page and the background script run it with the same limit.
+export const SCAN_TIMEOUT_MS = 20000;
 
 export const NOTES = {
   incomplete: "The scan did not finish. Select Refresh to try again.",
@@ -51,13 +55,29 @@ export const FILE_NOTES = {
 
 export const SOURCES = {
   sessionFile: "session file",
+  lockFile: "lock file",
   launch: "command line (launch-time ID, can be old)",
 };
+
+// Why a Codex agent has no lock ID, when the command line has no ID either. "none" keeps the /status hint.
+export const LOCK_NOTES = {
+  none: NOTES.codexNoId,
+  many: "This Codex agent holds more than one conversation lock, so the scan cannot tell which conversation it is in.",
+  "unknown-home": "The scan does not know the Codex home folder of this agent, so it cannot find the conversation lock.",
+  failed: "The scan could not list the files that this Codex agent holds open, so it cannot find the conversation lock.",
+};
+
+// Only an ID from one of these can be resumed. An ID from a command line is the one that the program started with.
+export const RESUMABLE_SOURCES = new Set([SOURCES.sessionFile, SOURCES.lockFile]);
 
 const AGENT_ROLES = new Map([["claude", new Set(["screen"])], ["codex", new Set(["screen", "fork"])]]);
 const PROFILE_STATUSES = new Set(["ok", "not-a-file", "too-large", "unreadable", "bad-json"]);
 const ERRORS = new Set(["ps"]);
 const SEEN = new Set(["claude", "codex", "other", "unknown"]);
+const TERMINAL_STATES = new Set(["idle", "busy"]);
+// Why the scan has no lock ID for a Codex agent (L): no lock with a marker, more than one, no usable Codex home, or no answer from lsof.
+const LOCK_STATUSES = new Set(["none", "many", "unknown-home", "failed"]);
+const SAME_FOLDER = new Set(["yes", "no", "unknown"]);
 
 export function isSessionId(text) {
   return /^[1-9]\d{0,19}$/.test(text) && (text.length < 20 || text <= U64_MAX);
@@ -100,6 +120,10 @@ export function parseCollect(text) {
     agents: [],
     sessionFiles: new Map(),
     activity: new Map(),
+    configRows: new Map(),
+    codexLocks: new Map(),
+    sameFolder: new Map(),
+    terminals: new Map(),
     conflicts: new Set(),
     changed: new Set(),
     errors: [],
@@ -155,6 +179,20 @@ export function parseCollect(text) {
       result.sessionFiles.set(Number(f[1]), f[2] === "ok" ? { status: "ok", id: f[3] } : { status: f[2] });
     } else if (kind === "G" && f.length === 3 && isSessionId(f[1]) && SEEN.has(f[2]) && !result.activity.has(f[1])) {
       result.activity.set(f[1], f[2]);
+    } else if (
+      kind === "K" && f.length === 3 && PID.test(f[1]) && !result.configRows.has(Number(f[1])) &&
+      (f[2] === "-" || ROW.test(f[2]))
+    ) {
+      result.configRows.set(Number(f[1]), f[2] === "-" ? null : Number(f[2]));
+    } else if (
+      kind === "L" && PID.test(f[1]) && !result.codexLocks.has(Number(f[1])) &&
+      ((f.length === 4 && f[2] === "ok" && UUID.test(f[3])) || (f.length === 3 && LOCK_STATUSES.has(f[2])))
+    ) {
+      result.codexLocks.set(Number(f[1]), f[2] === "ok" ? { status: "ok", id: f[3] } : { status: f[2] });
+    } else if (kind === "P" && f.length === 3 && PID.test(f[1]) && !result.sameFolder.has(Number(f[1])) && SAME_FOLDER.has(f[2])) {
+      result.sameFolder.set(Number(f[1]), f[2]);
+    } else if (kind === "F" && f.length === 3 && isSessionId(f[1]) && TERMINAL_STATES.has(f[2]) && !result.terminals.has(f[1])) {
+      result.terminals.set(f[1], f[2]);
     } else if (kind === "W" && f.length === 2 && PID.test(f[1]) && !result.conflicts.has(Number(f[1]))) {
       result.conflicts.add(Number(f[1]));
     } else if (kind === "R" && f.length === 2 && PID.test(f[1]) && !result.changed.has(Number(f[1]))) {
@@ -164,14 +202,16 @@ export function parseCollect(text) {
     }
   }
   for (const entry of result.profiles.values()) if (entry.status === "ok" && entry.local === null) bad();
-  // The collector prints S only for a Claude agent, G only for the session of an agent,
-  // and W, R and a parent only for an agent.
+  // The collector prints S only for a Claude agent, L only for a Codex agent, G only for the
+  // session of an agent, and K, P, W, R and a parent only for an agent. F is for any terminal session.
   const claudePids = new Set(result.agents.filter((agent) => agent.kind === "claude").map((agent) => agent.pid));
   for (const pid of result.sessionFiles.keys()) if (!claudePids.has(pid)) bad();
+  const codexPids = new Set(result.agents.filter((agent) => agent.kind === "codex").map((agent) => agent.pid));
+  for (const pid of result.codexLocks.keys()) if (!codexPids.has(pid)) bad();
   const sessions = new Set(result.agents.map((agent) => agent.session));
   for (const session of result.activity.keys()) if (!sessions.has(session)) bad();
   const pids = new Set(result.agents.map((agent) => agent.pid));
-  for (const pid of [...result.conflicts, ...result.changed]) if (!pids.has(pid)) bad();
+  for (const pid of [...result.conflicts, ...result.changed, ...result.configRows.keys(), ...result.sameFolder.keys()]) if (!pids.has(pid)) bad();
   for (const agent of result.agents) if (agent.ppid !== null && !pids.has(agent.ppid)) bad();
   return result;
 }
@@ -211,17 +251,22 @@ function claudeEvidence(agent, scan) {
   return { rank: 4, id: null, source: null, note: FILE_NOTES[file?.status] ?? FILE_NOTES.missing };
 }
 
-// Codex: only the command line says which conversation belongs to this terminal.
-// An open conversation file does not, because one Codex server can have the
-// conversations of several terminals.
-function codexEvidence(agent) {
+// Codex: the lock that this process holds names the conversation that it runs (checked with codex-cli 0.167.0), so the lock ID
+// ranks with a Claude session file. After /new or /resume inside Codex, the process can hold the lock of the conversation that it left
+// next to the new one for a while: two marked locks, so no lock ID (checked with codex-cli 0.167.0).
+// The command line only has the ID that the program started with, so it ranks below.
+// An open conversation file does not tell, because one Codex server can have the
+// conversations of several terminals. The collector counts a lock only with its marker file.
+function codexEvidence(agent, scan) {
+  const lock = scan.codexLocks.get(agent.pid);
+  if (lock?.status === "ok") return { rank: 1, id: lock.id, source: SOURCES.lockFile, note: null };
   if (agent.role === "fork") return { rank: 4, id: null, source: null, note: NOTES.codexFork };
   if (agent.launch) return { rank: 3, id: agent.launch, source: SOURCES.launch, note: null };
-  return { rank: 4, id: null, source: null, note: NOTES.codexNoId };
+  return { rank: 4, id: null, source: null, note: LOCK_NOTES[lock?.status] ?? NOTES.codexNoId };
 }
 
 function evidence(agent, scan) {
-  return agent.kind === "claude" ? claudeEvidence(agent, scan) : codexEvidence(agent);
+  return agent.kind === "claude" ? claudeEvidence(agent, scan) : codexEvidence(agent, scan);
 }
 
 // An agent is a screen program and its child screen programs of the same kind.
@@ -261,6 +306,41 @@ export function resolveSession(all, scan) {
   return { chains, changed: unchanged.length < all.length && chains.length === 0 };
 }
 
+const withoutAgent = (note, candidates = []) => ({ note, provider: null, conversationId: null, idSource: null, pid: null, candidates });
+
+// The agent of one saved pane, from the saved values and the scan alone. The page and the
+// background snapshot both call it, so it must not use anything else (no pane list).
+// `saved` is { tabId, server, session }, `local` is the ID of this computer.
+// In the result, `pid` is the process of the agent that gave the ID: it can be a child of the agent's first process, for example the
+// Codex process that holds the lock. The K and P records of that process are the agent's. With two IDs in one agent (manyIds), `pid`
+// is the root of the chain (its top agent process), and the ID is null.
+export function paneAgent({ saved, local, scan }) {
+  if (!saved.session) return withoutAgent(NOTES.starting);
+  if (saved.server === "-" || local === "-") return withoutAgent(NOTES.unknownServer);
+  if (saved.server !== local) return withoutAgent(NOTES.remote);
+  const all = scan.agents.filter((agent) => agent.session === saved.session && agent.server === saved.server);
+  if (all.some((agent) => scan.conflicts.has(agent.pid))) return withoutAgent(NOTES.conflict);
+  const { chains, changed } = resolveSession(all, scan);
+  if (chains.length === 0) return withoutAgent(changed ? NOTES.changed : NOTES.noAgent);
+  const seen = scan.activity.get(saved.session);
+  if (seen === "unknown") return withoutAgent(NOTES.noAnswer);
+  if (!chains.some((item) => item.agent.kind === seen)) return withoutAgent(NOTES.unconfirmed);
+  if (chains.length > 1) {
+    return withoutAgent(
+      NOTES.manyAgents,
+      chains.map((item) => ({
+        provider: item.agent.kind,
+        pid: item.agent.pid,
+        conversationId: item.id,
+        idSource: item.source,
+        note: item.note,
+      })),
+    );
+  }
+  const [only] = chains;
+  return { note: only.note, provider: only.agent.kind, conversationId: only.id, idSource: only.source, pid: only.agent.pid, candidates: [] };
+}
+
 export function buildRows({ projects, tabsByWorktree, panes, scan }) {
   if (!scan.complete) return { rows: [], error: NOTES.incomplete };
   if (scan.version !== VERSION || scan.unknownLines > 0) return { rows: [], error: NOTES.badOutput };
@@ -284,11 +364,6 @@ export function buildRows({ projects, tabsByWorktree, panes, scan }) {
         conflicts.add(pane.id);
       }
     }
-  }
-  const bySession = new Map();
-  for (const agent of scan.agents) {
-    if (!bySession.has(agent.session)) bySession.set(agent.session, []);
-    bySession.get(agent.session).push(agent);
   }
   const paneById = new Map(panes.map((pane) => [pane.id, pane]));
   const projectOrder = new Map(projects.map((project, index) => [project.id, index]));
@@ -314,37 +389,19 @@ export function buildRows({ projects, tabsByWorktree, panes, scan }) {
       provider: null,
       conversationId: null,
       idSource: null,
+      pid: null,
+      configRow: null,
+      sameFolder: null,
       note: null,
       candidates: [],
     };
     if (!saved) return { ...base, note: NOTES.notSaved };
     if (conflicts.has(pane.id)) return { ...base, sessionId: null, note: NOTES.paneConflict };
     if (saved.tabId !== pane.tabID) return { ...base, sessionId: null, note: NOTES.tabMismatch };
-    if (!saved.session) return { ...base, note: NOTES.starting };
-    if (saved.server === "-" || local === "-") return { ...base, note: NOTES.unknownServer };
-    if (saved.server !== local) return { ...base, note: NOTES.remote };
-    const all = (bySession.get(saved.session) ?? []).filter((agent) => agent.server === saved.server);
-    if (all.some((agent) => scan.conflicts.has(agent.pid))) return { ...base, note: NOTES.conflict };
-    const { chains, changed } = resolveSession(all, scan);
-    if (chains.length === 0) return { ...base, note: changed ? NOTES.changed : NOTES.noAgent };
-    const seen = scan.activity.get(saved.session);
-    if (seen === "unknown") return { ...base, note: NOTES.noAnswer };
-    if (!chains.some((item) => item.agent.kind === seen)) return { ...base, note: NOTES.unconfirmed };
-    if (chains.length > 1) {
-      return {
-        ...base,
-        note: NOTES.manyAgents,
-        candidates: chains.map((item) => ({
-          provider: item.agent.kind,
-          pid: item.agent.pid,
-          conversationId: item.id,
-          idSource: item.source,
-          note: item.note,
-        })),
-      };
-    }
-    const [only] = chains;
-    return { ...base, provider: only.agent.kind, conversationId: only.id, idSource: only.source, note: only.note };
+    const found = paneAgent({ saved, local, scan });
+    // K and P are the agent's own, so a row without a single agent has neither.
+    const ofAgent = (map) => (found.pid === null ? null : (map.get(found.pid) ?? null));
+    return { ...base, ...found, configRow: ofAgent(scan.configRows), sameFolder: ofAgent(scan.sameFolder) };
   }
 
   const firstSeen = new Map();

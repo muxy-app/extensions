@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FILE_NOTES, NOTES, SOURCES, buildRows, isSessionId, parseCollect, parseJsonLossless, resolveSession } from "../src/scan.js";
+import {
+  FILE_NOTES, LOCK_NOTES, NOTES, RESUMABLE_SOURCES, SOURCES, buildRows, isSessionId, paneAgent, parseCollect, parseJsonLossless, resolveSession,
+} from "../src/scan.js";
 
 const U1 = "11111111-1111-4111-8111-111111111111";
 const U2 = "22222222-2222-4222-8222-222222222222";
@@ -36,7 +38,7 @@ test("session IDs must be canonical u64 values", () => {
 test("the record parser accepts a valid stream", () => {
   const scan = parseCollect(
     [
-      "V\t5", "D\t1\tok", `I\t1\t${LOCAL}`, `M\t1\t${N.a}\t${T.t1}\t${LOCAL}\t5`, "D\t2\ttoo-large",
+      "V\t6", "D\t1\tok", `I\t1\t${LOCAL}`, `M\t1\t${N.a}\t${T.t1}\t${LOCAL}\t5`, "D\t2\ttoo-large",
       `A\tclaude\t10\t-\t5\t${LOCAL}\tscreen\t-`, `A\tcodex\t20\t-\t6\t${LOCAL}\tscreen\t${U1}`, `S\t10\tok\t${U2}`,
       "G\t5\tclaude", "W\t10", "R\t10", "X\tps", "Z\tend",
     ].join("\n") + "\n",
@@ -52,63 +54,152 @@ test("the record parser accepts a valid stream", () => {
   assert.deepEqual(scan.errors, ["ps"]);
 });
 
+test("the parser accepts K and F records, and rejects K for a pid that is not an agent", () => {
+  const agent = `A\tclaude\t10\t-\t5\t${LOCAL}\tscreen\t-`;
+  const codex = `A\tcodex\t20\t-\t6\t${LOCAL}\tscreen\t-`;
+  const scan = parseCollect(["V\t6", agent, codex, "K\t10\t1", "K\t20\t-", "F\t5\tbusy", "F\t6\tidle", "F\t7\tidle", "Z\tend"].join("\n") + "\n");
+  assert.equal(scan.unknownLines, 0);
+  assert.deepEqual([...scan.configRows], [[10, 1], [20, null]]);
+  assert.deepEqual([...scan.terminals], [["5", "busy"], ["6", "idle"], ["7", "idle"]]);
+  const none = parseCollect("V\t6\nZ\tend\n");
+  assert.deepEqual([none.unknownLines, none.configRows.size, none.terminals.size], [0, 0, 0]);
+  // The list holds at most 64 folders, so the rows are 0 to 63.
+  for (const row of ["0", "9", "10", "63"]) assert.equal(parseCollect(`V\t6\n${agent}\nK\t10\t${row}\nZ\tend\n`).configRows.get(10), Number(row));
+  const head = ["V\t6", agent];
+  // The last line is the defect: the lines before it are a valid stream.
+  const last = {
+    "a duplicate K": [...head, "K\t10\t1", "K\t10\t2"],
+    "a K for a process that is not an agent": [...head, "K\t40\t1"],
+    "a K with a row that is not a number": [...head, "K\t10\tx"],
+    "a K with a leading zero row": [...head, "K\t10\t01"],
+    "a K with a negative row": [...head, "K\t10\t-1"],
+    "a K with a row above the list limit": [...head, "K\t10\t64"],
+    "a K with an empty row": [...head, "K\t10\t"],
+    "a K with a bad pid": [...head, "K\t010\t1"],
+    "a short K": [...head, "K\t10"],
+    "a long K": [...head, "K\t10\t1\textra"],
+    "a duplicate F": [...head, "F\t5\tidle", "F\t5\tbusy"],
+    "an F with a bad session": [...head, "F\t05\tidle"],
+    "an F with a session above u64": [...head, "F\t18446744073709551616\tidle"],
+    "an F with an unknown state": [...head, "F\t5\tsleeping"],
+    "an F with an inherited key as state": [...head, "F\t5\ttoString"],
+    "a short F": [...head, "F\t5"],
+    "a long F": [...head, "F\t5\tidle\textra"],
+    "a K after Z": [...head, "Z\tend", "K\t10\t1"],
+  };
+  const accepts = (lines) => parseCollect(lines.join("\n") + "\n").unknownLines === 0;
+  for (const [name, lines] of Object.entries(last)) {
+    assert.ok(accepts(lines.slice(0, -1)), `control for ${name}`);
+    assert.ok(!accepts(lines), name);
+  }
+});
+
+test("the parser accepts L and P records, and rejects L for a Claude pid", () => {
+  const claude = `A\tclaude\t10\t-\t5\t${LOCAL}\tscreen\t-`;
+  const codex = `A\tcodex\t20\t-\t6\t${LOCAL}\tscreen\t-`;
+  const fork = `A\tcodex\t30\t-\t7\t${LOCAL}\tfork\t-`;
+  const head = ["V\t6", claude, codex, fork];
+  const scan = parseCollect([...head, `L\t20\tok\t${U3}`, `L\t30\tnone`, "P\t10\tyes", "P\t20\tno", "P\t30\tunknown", "Z\tend"].join("\n") + "\n");
+  assert.equal(scan.unknownLines, 0);
+  assert.deepEqual([...scan.codexLocks], [[20, { status: "ok", id: U3 }], [30, { status: "none" }]]);
+  assert.deepEqual([...scan.sameFolder], [[10, "yes"], [20, "no"], [30, "unknown"]]);
+  for (const status of ["none", "many", "unknown-home", "failed"]) {
+    const result = parseCollect([...head, `L\t20\t${status}`, "Z\tend"].join("\n") + "\n");
+    assert.deepEqual([result.unknownLines, result.codexLocks.get(20)], [0, { status }], status);
+  }
+  const none = parseCollect("V\t6\nZ\tend\n");
+  assert.deepEqual([none.unknownLines, none.codexLocks.size, none.sameFolder.size], [0, 0, 0]);
+  // The last line is the defect: the lines before it are a valid stream.
+  const last = {
+    "an L for a Claude agent": [...head, "L\t10\tnone"],
+    "an L for a process that is not an agent": [...head, "L\t40\tnone"],
+    "a duplicate L": [...head, "L\t20\tnone", "L\t20\tmany"],
+    "an L ok without an ID": [...head, "L\t20\tok"],
+    "an L ok with a bad ID": [...head, "L\t20\tok\tx"],
+    "an L ok with an upper-case ID": [...head, "L\t20\tok\tABCDEF12-3333-7333-8333-333333333333"],
+    "an L ok with a path": [...head, "L\t20\tok\t/tmp/x"],
+    "an L ok with a long field": [...head, `L\t20\tok\t${U3}\textra`],
+    "an L with an ID that is not ok": [...head, `L\t20\tnone\t${U3}`],
+    "an L with an unknown status": [...head, "L\t20\tsomething"],
+    "an L with an inherited key as status": [...head, "L\t20\ttoString"],
+    "an L with the status of an S record": [...head, "L\t20\tmissing"],
+    "a short L": [...head, "L\t20"],
+    "an L with a bad pid": [...head, "L\t020\tnone"],
+    "an L after Z": [...head, "Z\tend", "L\t20\tnone"],
+    "a P for a process that is not an agent": [...head, "P\t40\tyes"],
+    "a duplicate P": [...head, "P\t10\tyes", "P\t10\tno"],
+    "a P with a value that is not yes, no or unknown": [...head, "P\t10\tmaybe"],
+    "a P with a number, as in version 3": [...head, "P\t10\t9"],
+    "a P with an inherited key as value": [...head, "P\t10\ttoString"],
+    "a P with an upper-case value": [...head, "P\t10\tYES"],
+    "a short P": [...head, "P\t10"],
+    "a long P": [...head, "P\t10\tyes\textra"],
+    "a P with a bad pid": [...head, "P\t010\tyes"],
+    "a P after Z": [...head, "Z\tend", "P\t10\tyes"],
+  };
+  const accepts = (lines) => parseCollect(lines.join("\n") + "\n").unknownLines === 0;
+  for (const [name, lines] of Object.entries(last)) {
+    assert.ok(accepts(lines.slice(0, -1)), `control for ${name}`);
+    assert.ok(!accepts(lines), name);
+  }
+});
+
 test("a Claude ID keeps its spelling, because the transcript file has the same spelling", () => {
   const upper = "A1234567-B123-4123-8123-C123456789AB";
-  const scan = parseCollect(["V\t5", `A\tclaude\t10\t-\t5\t${LOCAL}\tscreen\t-`, `S\t10\tok\t${upper}`, "Z\tend"].join("\n") + "\n");
+  const scan = parseCollect(["V\t6", `A\tclaude\t10\t-\t5\t${LOCAL}\tscreen\t-`, `S\t10\tok\t${upper}`, "Z\tend"].join("\n") + "\n");
   assert.equal(scan.unknownLines, 0);
   assert.deepEqual(scan.sessionFiles.get(10), { status: "ok", id: upper });
 });
 
 test("the record parser rejects bad, duplicate, missing and out-of-order records", () => {
-  const head = ["V\t5", "D\t1\tok", `I\t1\t${LOCAL}`];
+  const head = ["V\t6", "D\t1\tok", `I\t1\t${LOCAL}`];
   const agent = `A\tclaude\t10\t-\t5\t${LOCAL}\tscreen\t-`;
   const codex = `A\tcodex\t20\t-\t5\t${LOCAL}\tscreen\t-`;
   // The last line is the defect: the lines before it are a valid stream.
   const last = {
-    "two V records": ["V\t5", "V\t5"],
-    "a record after Z": ["V\t5", "Z\tend", "X\tps"],
+    "two V records": ["V\t6", "V\t6"],
+    "a record after Z": ["V\t6", "Z\tend", "X\tps"],
     "a duplicate D": [...head, "D\t1\tok"],
-    "an I without D ok": ["V\t5", "D\t1\tbad-json", `I\t1\t${LOCAL}`],
+    "an I without D ok": ["V\t6", "D\t1\tbad-json", `I\t1\t${LOCAL}`],
     "a duplicate I": [...head, `I\t1\t${LOCAL}`],
     "a duplicate M": [...head, `M\t1\t${N.a}\t${T.t1}\t${LOCAL}\t5`, `M\t1\t${N.a}\t${T.t1}\t${LOCAL}\t6`],
     "an M with session 0": [...head, `M\t1\t${N.a}\t${T.t1}\t${LOCAL}\t0`],
     "an M with a short pane ID": [...head, `M\t1\tabc\t${T.t1}\t${LOCAL}\t5`],
-    "a duplicate A": ["V\t5", agent, agent],
-    "an A with a leading zero session": ["V\t5", `A\tclaude\t10\t-\t05\t${LOCAL}\tscreen\t-`],
-    "an A with a session above u64": ["V\t5", `A\tclaude\t10\t-\t18446744073709551616\t${LOCAL}\tscreen\t-`],
-    "an A with an ID for Claude": ["V\t5", `A\tclaude\t10\t-\t5\t${LOCAL}\tscreen\t${U1}`],
-    "an A with a bad launch ID": ["V\t5", `A\tcodex\t20\t-\t5\t${LOCAL}\tscreen\tgggggggg-BBBB-4CCC-8DDD-EEEEEEEEEEEE`],
-    "an A with an upper-case launch ID for Codex": ["V\t5", `A\tcodex\t20\t-\t5\t${LOCAL}\tscreen\tAAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE`],
-    "an A with a Codex role for Claude": ["V\t5", `A\tclaude\t10\t-\t5\t${LOCAL}\tfork\t-`],
-    "an A with the batch role for Claude": ["V\t5", `A\tclaude\t10\t-\t5\t${LOCAL}\tbatch\t-`],
-    "an A with the batch role for Codex": ["V\t5", `A\tcodex\t20\t-\t5\t${LOCAL}\tbatch\t-`],
-    "an A with a role that no agent has": ["V\t5", `A\tcodex\t20\t-\t5\t${LOCAL}\tapp-server\t-`],
-    "an A with a bad server": ["V\t5", `A\tclaude\t10\t-\t5\tabc\tscreen\t-`],
-    "an A with an inherited key as kind": ["V\t5", `A\tconstructor\t10\t-\t5\t${LOCAL}\tscreen\t-`],
-    "an A with __proto__ as kind": ["V\t5", `A\t__proto__\t10\t-\t5\t${LOCAL}\tscreen\t-`],
-    "a D with an unknown status": ["V\t5", "D\t1\tsomething"],
-    "an X with an unknown reason": ["V\t5", "X\tsomething"],
-    "a short A": ["V\t5", "A\tclaude\t1\t2"],
-    "a duplicate S": ["V\t5", agent, "S\t10\tmissing", "S\t10\tmissing"],
-    "an S with an inherited key as status": ["V\t5", agent, "S\t10\ttoString"],
-    "an S ok without an ID": ["V\t5", agent, "S\t10\tok"],
-    "an S ok with a bad ID": ["V\t5", agent, "S\t10\tok\tx"],
-    "an S with an unknown status": ["V\t5", agent, "S\t10\tsomething"],
-    "an S for a process that is not an agent": ["V\t5", agent, `S\t40\tok\t${U1}`],
-    "an S for a Codex agent": ["V\t5", codex, `S\t20\tok\t${U1}`],
-    "a duplicate R": ["V\t5", agent, "R\t10", "R\t10"],
-    "an R for a process that is not an agent": ["V\t5", agent, "R\t40"],
-    "a duplicate W": ["V\t5", agent, "W\t10", "W\t10"],
-    "a W for a process that is not an agent": ["V\t5", agent, "W\t40"],
-    "an A with a parent that is not an agent": ["V\t5", `A\tclaude\t10\t8\t5\t${LOCAL}\tscreen\t-`],
-    "a P record of version 3": ["V\t5", agent, "P\t10\t9"],
-    "a Q record of version 3": ["V\t5", codex, "Q\t20\tscreen"],
-    "a C record of version 3": ["V\t5", codex, `C\t20\t${U1}`],
-    "a duplicate G": ["V\t5", agent, "G\t5\tclaude", "G\t5\tcodex"],
-    "a G with an unknown provider": ["V\t5", agent, "G\t5\tPi"],
-    "a G with a bad session": ["V\t5", agent, "G\t05\tclaude"],
-    "a G for a session without an agent": ["V\t5", agent, "G\t7\tclaude"],
-    "an unknown record": ["V\t5", "garbage"],
+    "a duplicate A": ["V\t6", agent, agent],
+    "an A with a leading zero session": ["V\t6", `A\tclaude\t10\t-\t05\t${LOCAL}\tscreen\t-`],
+    "an A with a session above u64": ["V\t6", `A\tclaude\t10\t-\t18446744073709551616\t${LOCAL}\tscreen\t-`],
+    "an A with an ID for Claude": ["V\t6", `A\tclaude\t10\t-\t5\t${LOCAL}\tscreen\t${U1}`],
+    "an A with a bad launch ID": ["V\t6", `A\tcodex\t20\t-\t5\t${LOCAL}\tscreen\tgggggggg-BBBB-4CCC-8DDD-EEEEEEEEEEEE`],
+    "an A with an upper-case launch ID for Codex": ["V\t6", `A\tcodex\t20\t-\t5\t${LOCAL}\tscreen\tAAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE`],
+    "an A with a Codex role for Claude": ["V\t6", `A\tclaude\t10\t-\t5\t${LOCAL}\tfork\t-`],
+    "an A with the batch role for Claude": ["V\t6", `A\tclaude\t10\t-\t5\t${LOCAL}\tbatch\t-`],
+    "an A with the batch role for Codex": ["V\t6", `A\tcodex\t20\t-\t5\t${LOCAL}\tbatch\t-`],
+    "an A with a role that no agent has": ["V\t6", `A\tcodex\t20\t-\t5\t${LOCAL}\tapp-server\t-`],
+    "an A with a bad server": ["V\t6", `A\tclaude\t10\t-\t5\tabc\tscreen\t-`],
+    "an A with an inherited key as kind": ["V\t6", `A\tconstructor\t10\t-\t5\t${LOCAL}\tscreen\t-`],
+    "an A with __proto__ as kind": ["V\t6", `A\t__proto__\t10\t-\t5\t${LOCAL}\tscreen\t-`],
+    "a D with an unknown status": ["V\t6", "D\t1\tsomething"],
+    "an X with an unknown reason": ["V\t6", "X\tsomething"],
+    "a short A": ["V\t6", "A\tclaude\t1\t2"],
+    "a duplicate S": ["V\t6", agent, "S\t10\tmissing", "S\t10\tmissing"],
+    "an S with an inherited key as status": ["V\t6", agent, "S\t10\ttoString"],
+    "an S ok without an ID": ["V\t6", agent, "S\t10\tok"],
+    "an S ok with a bad ID": ["V\t6", agent, "S\t10\tok\tx"],
+    "an S with an unknown status": ["V\t6", agent, "S\t10\tsomething"],
+    "an S for a process that is not an agent": ["V\t6", agent, `S\t40\tok\t${U1}`],
+    "an S for a Codex agent": ["V\t6", codex, `S\t20\tok\t${U1}`],
+    "a duplicate R": ["V\t6", agent, "R\t10", "R\t10"],
+    "an R for a process that is not an agent": ["V\t6", agent, "R\t40"],
+    "a duplicate W": ["V\t6", agent, "W\t10", "W\t10"],
+    "a W for a process that is not an agent": ["V\t6", agent, "W\t40"],
+    "an A with a parent that is not an agent": ["V\t6", `A\tclaude\t10\t8\t5\t${LOCAL}\tscreen\t-`],
+    "a Q record of version 3": ["V\t6", codex, "Q\t20\tscreen"],
+    "a C record of version 3": ["V\t6", codex, `C\t20\t${U1}`],
+    "a duplicate G": ["V\t6", agent, "G\t5\tclaude", "G\t5\tcodex"],
+    "a G with an unknown provider": ["V\t6", agent, "G\t5\tPi"],
+    "a G with a bad session": ["V\t6", agent, "G\t05\tclaude"],
+    "a G for a session without an agent": ["V\t6", agent, "G\t7\tclaude"],
+    "an unknown record": ["V\t6", "garbage"],
   };
   const accepts = (lines) => parseCollect(lines.join("\n") + "\n").unknownLines === 0;
   for (const [name, lines] of Object.entries(last)) {
@@ -116,14 +207,16 @@ test("the record parser rejects bad, duplicate, missing and out-of-order records
     assert.ok(!accepts(lines), name);
   }
   const other = {
-    "a record before V": ["D\t1\tbad-json", "V\t5"],
-    "a D ok without I": ["V\t5", "D\t1\tok"],
-    "an M before I": ["V\t5", "D\t1\tok", `M\t1\t${N.a}\t${T.t1}\t${LOCAL}\t5`, `I\t1\t${LOCAL}`],
+    "a record before V": ["D\t1\tbad-json", "V\t6"],
+    "a D ok without I": ["V\t6", "D\t1\tok"],
+    "an M before I": ["V\t6", "D\t1\tok", `M\t1\t${N.a}\t${T.t1}\t${LOCAL}\t5`, `I\t1\t${LOCAL}`],
   };
   for (const [name, lines] of Object.entries(other)) assert.ok(!accepts(lines), name);
 });
 
-function stream({ profiles, agents = [], files = [], changed = [], conflicts = [], errors = [], activity, version = "5", end = true }) {
+function stream({
+  profiles, agents = [], files = [], locks = [], configRows = [], sameFolder = [], changed = [], conflicts = [], errors = [], activity, version = "6", end = true,
+}) {
   const lines = [`V\t${version}`];
   for (const p of profiles) {
     lines.push(`D\t${p.index}\tok`, `I\t${p.index}\t${p.local}`);
@@ -133,6 +226,9 @@ function stream({ profiles, agents = [], files = [], changed = [], conflicts = [
     lines.push(["A", a.kind, a.pid, agents.some((other) => other.pid === a.ppid) ? a.ppid : "-", a.session, a.server ?? LOCAL, a.role ?? "screen", a.launch ?? "-"].join("\t"));
   }
   for (const f of files) lines.push(["S", ...f].join("\t"));
+  for (const l of locks) lines.push(["L", ...l].join("\t"));
+  for (const [pid, row] of configRows) lines.push(`K\t${pid}\t${row ?? "-"}`);
+  for (const [pid, value] of sameFolder) lines.push(`P\t${pid}\t${value}`);
   // By default, the Muxy server sees the first agent of each session.
   const seen = activity ?? [...new Map([...agents].reverse().map((a) => [a.session, a.kind]))];
   for (const [session, provider] of seen) lines.push(`G\t${session}\t${provider}`);
@@ -288,7 +384,7 @@ test("with two agents in one terminal, the Muxy server must see one of them", ()
   assert.equal(gone.note, NOTES.changed);
 });
 
-test("Codex gets only a launch-time ID", () => {
+test("Codex without a lock ID gets the launch-time ID", () => {
   const launch = rowOf(world({ agents: withAgents((list) => (list[3].launch = U4)) }), "c");
   assert.equal(launch.provider, "codex");
   assert.equal(launch.conversationId, U4);
@@ -299,6 +395,144 @@ test("Codex gets only a launch-time ID", () => {
   assert.equal(none.conversationId, null);
   assert.equal(none.idSource, null);
   assert.equal(none.note, NOTES.codexNoId);
+});
+
+test("a Codex lock ID wins over the command-line ID, with source lock file", () => {
+  assert.equal(SOURCES.lockFile, "lock file");
+  const launched = withAgents((list) => (list[3].launch = U1));
+  const c = rowOf(world({ agents: launched, locks: [[30, "ok", U3]] }), "c");
+  assert.deepEqual([c.provider, c.conversationId, c.idSource, c.note], ["codex", U3, SOURCES.lockFile, null]);
+  const control = rowOf(world({ agents: launched }), "c");
+  assert.deepEqual([control.conversationId, control.idSource], [U1, SOURCES.launch], "control: no lock, so the launch ID shows");
+  // The lock also beats the launch ID when the two are in a Codex agent and its child.
+  const chain = (parent, child) =>
+    withAgents((list) => {
+      Object.assign(list[3], parent);
+      list.push({ kind: "codex", pid: 31, ppid: 30, session: "100", ...child });
+    });
+  const shown = (agents, locks) => {
+    const c = rowOf(world({ agents, locks }), "c");
+    return [c.conversationId, c.idSource, c.note, c.pid];
+  };
+  assert.deepEqual(shown(chain({ launch: U1 }, {}), [[31, "ok", U3]]), [U3, SOURCES.lockFile, null, 31]);
+  assert.deepEqual(shown(chain({}, { launch: U1 }), [[30, "ok", U3]]), [U3, SOURCES.lockFile, null, 30]);
+  assert.deepEqual(shown(chain({ launch: U1 }, { launch: U4 }), [[31, "ok", U3]]), [U3, SOURCES.lockFile, null, 31]);
+  assert.deepEqual(shown(chain({ launch: U1 }, { launch: U4 }), []), [null, null, NOTES.manyIds, 30], "control: two launch IDs tie");
+  // Two lock IDs tie, as two session files do.
+  assert.deepEqual(shown(chain({}, {}), [[30, "ok", U3], [31, "ok", U4]]), [null, null, NOTES.manyIds, 30]);
+  assert.deepEqual(shown(chain({}, {}), [[30, "ok", U3], [31, "ok", U3]]), [U3, SOURCES.lockFile, null, 30]);
+  assert.deepEqual(shown(chain({}, {}), [[30, "ok", U3], [31, "many"]]), [U3, SOURCES.lockFile, null, 30]);
+  // With two independent agents in one terminal, each candidate keeps its own source.
+  const both = withAgents((list) => list.push({ kind: "codex", pid: 50, ppid: 9, session: BIG, launch: U4 }));
+  const a = rowOf(world({ agents: both, locks: [[50, "ok", U3]], files: [["10", "missing"], ["11", "ok", U2]] }), "a");
+  assert.deepEqual(
+    a.candidates.map((item) => [item.pid, item.conversationId, item.idSource]).sort(),
+    [[11, U2, SOURCES.sessionFile], [50, U3, SOURCES.lockFile]],
+  );
+});
+
+test("a Codex lock ID wins over the fork note: a fork with a lock gives the lock ID, with no note", () => {
+  const fork = withAgents((list) => (list[3].role = "fork"));
+  const c = rowOf(world({ agents: fork, locks: [[30, "ok", U3]] }), "c");
+  assert.deepEqual([c.provider, c.conversationId, c.idSource, c.note], ["codex", U3, SOURCES.lockFile, null]);
+  // Also when the fork has an ID on its command line, which is not its conversation.
+  const launched = rowOf(world({ agents: withAgents((list) => Object.assign(list[3], { role: "fork", launch: U1 })), locks: [[30, "ok", U3]] }), "c");
+  assert.deepEqual([launched.conversationId, launched.idSource, launched.note], [U3, SOURCES.lockFile, null]);
+  // Control: without a lock ID the fork note shows.
+  const control = rowOf(world({ agents: fork }), "c");
+  assert.deepEqual([control.conversationId, control.note], [null, NOTES.codexFork]);
+});
+
+test("only an ID from a session file or a lock file is a resumable source", () => {
+  assert.deepEqual([...RESUMABLE_SOURCES].sort(), [SOURCES.lockFile, SOURCES.sessionFile].sort());
+  assert.ok(!RESUMABLE_SOURCES.has(SOURCES.launch));
+});
+
+test("a Codex agent with a lock status other than ok and no launch ID shows that status's note", () => {
+  const statuses = ["none", "many", "unknown-home", "failed"];
+  assert.deepEqual(Object.keys(LOCK_NOTES).sort(), [...statuses].sort());
+  assert.equal(LOCK_NOTES.none, NOTES.codexNoId, "none keeps the /status hint");
+  assert.equal(new Set(Object.values(LOCK_NOTES)).size, 4);
+  for (const status of statuses.filter((name) => name !== "none")) assert.match(LOCK_NOTES[status], /^[^.!?]+\.$/, `${status} is one sentence`);
+  for (const status of statuses) {
+    const c = rowOf(world({ locks: [[30, status]] }), "c");
+    assert.deepEqual([c.provider, c.conversationId, c.idSource, c.note, c.candidates], ["codex", null, null, LOCK_NOTES[status], []], status);
+    // A launch ID still shows, with its own source, which is not a resumable one.
+    const launched = rowOf(world({ agents: withAgents((list) => (list[3].launch = U4)), locks: [[30, status]] }), "c");
+    assert.deepEqual([launched.conversationId, launched.idSource, launched.note], [U4, SOURCES.launch, null], status);
+    const fork = rowOf(world({ agents: withAgents((list) => (list[3].role = "fork")), locks: [[30, status]] }), "c");
+    assert.deepEqual([fork.conversationId, fork.note], [null, NOTES.codexFork], `fork, ${status}`);
+  }
+});
+
+test("paneAgent gives the same result as buildRows for every existing note case", () => {
+  const both = withAgents((list) => list.push({ kind: "codex", pid: 50, ppid: 9, session: BIG, launch: U4 }));
+  const variants = [
+    world(),
+    world({ conflicts: [20] }),
+    world({ changed: [20] }),
+    world({ activity: [] }),
+    world({ activity: [[BIG_NEXT, "unknown"]] }),
+    world({ files: [["20", "missing"]] }),
+    world({ files: [["10", "ok", U3], ["11", "ok", U2]] }),
+    world({ profiles: [{ index: "2", local: "-", panes: SAVED }] }),
+    world({ agents: both }),
+    world({ agents: both, activity: [[BIG, "other"]] }),
+    world({ agents: withAgents((list) => (list[3].role = "fork")) }),
+    world({ agents: withAgents((list) => (list[3].launch = U1)), locks: [[30, "ok", U3]] }),
+    world({ locks: [[30, "many"]] }),
+  ];
+  const notes = new Set();
+  let compared = 0;
+  for (const input of variants) {
+    const result = buildRows(input);
+    assert.equal(result.error, null);
+    const profile = input.scan.profiles.get(result.profile);
+    for (const row of result.rows) {
+      // These three come from the page's own checks, before paneAgent.
+      if ([NOTES.notSaved, NOTES.paneConflict, NOTES.tabMismatch].includes(row.note)) continue;
+      const saved = profile.panes.get(row.paneId);
+      const { note, provider, conversationId, idSource, pid, candidates } = row;
+      assert.deepEqual(paneAgent({ saved, local: profile.local, scan: input.scan }), { note, provider, conversationId, idSource, pid, candidates });
+      notes.add(note);
+      compared += 1;
+    }
+  }
+  assert.ok(compared > 100, `compared ${compared} rows`);
+  for (const key of [
+    "starting", "unknownServer", "remote", "noAgent", "changed", "conflict", "noAnswer", "unconfirmed", "manyAgents", "manyIds", "codexNoId", "codexFork",
+  ]) assert.ok(notes.has(NOTES[key]), `a case for ${key}`);
+  assert.ok(notes.has(null), "a case with an agent and no note");
+  assert.ok(notes.has(LOCK_NOTES.many), "a case for a lock note");
+  // It needs only the saved pane, the local computer and the scan.
+  const b = paneAgent({ saved: { tabId: T.t1, server: LOCAL, session: BIG_NEXT }, local: LOCAL, scan: world().scan });
+  assert.deepEqual(b, { note: null, provider: "claude", conversationId: U2, idSource: SOURCES.sessionFile, pid: 20, candidates: [] });
+});
+
+test("rows carry pid, configRow and sameFolder of their agent", () => {
+  const input = world({
+    configRows: [[11, 0], [20, 3], [30, null], [10, 5], [60, 1], [70, 2], [80, 4]],
+    sameFolder: [[11, "yes"], [20, "no"], [30, "unknown"], [60, "yes"], [70, "yes"], [80, "yes"]],
+  });
+  const fields = (id) => {
+    const row = rowOf(input, id);
+    return [row.pid, row.configRow, row.sameFolder];
+  };
+  // Agent 11 gave the ID of pane a, not its wrapper 10, so the values are the ones of 11. Row 0 is a row, not "none".
+  assert.deepEqual(fields("a"), [11, 0, "yes"]);
+  assert.deepEqual(fields("b"), [20, 3, "no"]);
+  assert.deepEqual(fields("c"), [30, null, "unknown"], "a K of - is null");
+  // An agent without a K or a P record has null for it.
+  const bare = world({ configRows: [], sameFolder: [] });
+  assert.deepEqual([rowOf(bare, "b").pid, rowOf(bare, "b").configRow, rowOf(bare, "b").sameFolder], [20, null, null]);
+  // A row with no single agent has null for all three, also when its agents have K and P records.
+  const both = withAgents((list) => list.push({ kind: "codex", pid: 50, ppid: 9, session: BIG, launch: U4 }));
+  const many = rowOf(world({ agents: both, configRows: [[10, 5], [11, 0], [50, 7]], sameFolder: [[11, "yes"], [50, "yes"]] }), "a");
+  assert.equal(many.note, NOTES.manyAgents);
+  assert.deepEqual([many.pid, many.configRow, many.sameFolder], [null, null, null]);
+  for (const id of ["d", "e", "f", "g", "s", "u", "h"]) assert.deepEqual(fields(id), [null, null, null], id);
+  const conflict = rowOf(world({ conflicts: [20], configRows: [[20, 3]], sameFolder: [[20, "yes"]] }), "b");
+  assert.deepEqual([conflict.note, conflict.pid, conflict.configRow, conflict.sameFolder], [NOTES.conflict, null, null, null]);
 });
 
 test("a Muxy data file that matches fewer panes but disagrees on a pane withholds that pane", () => {
