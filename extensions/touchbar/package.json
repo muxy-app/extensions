@@ -1,0 +1,40 @@
+{
+  "$schema": "https://raw.githubusercontent.com/muxy-app/muxy/main/docs/extensions/schema/manifest.schema.json",
+  "name": "touchbar",
+  "version": "0.1.0",
+  "description": "Your Muxy agents on the MacBook Pro Touch Bar.",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "muxy": {
+    "description": "Your agents on the Touch Bar: who needs you, who's working, and a tap to jump to any of them",
+    "background": "background.js",
+    "permissions": ["commands:exec"],
+    "events": ["settings.changed", "tab.updated", "tab.closed"],
+    "commands": [
+      {
+        "id": "show",
+        "title": "Touch Bar: Show Agents",
+        "subtitle": "touchbar agents sessions projects control strip"
+      },
+      {
+        "id": "restart",
+        "title": "Touch Bar: Restart Helper",
+        "subtitle": "touchbar reload rebuild"
+      }
+    ],
+    "settings": [
+      { "key": "showIdle", "title": "Show idle agents", "type": "bool", "defaultValue": true },
+      { "key": "popOnAttention", "title": "Open the Touch Bar when an agent needs you", "type": "bool", "defaultValue": false },
+      { "key": "collapseAfter", "title": "Close the full Touch Bar after (seconds)", "type": "number", "defaultValue": 10 }
+    ],
+    "marketplace": {
+      "author": "John Bootle",
+      "github": "justjohn101",
+      "categories": ["ai", "agents", "productivity"],
+      "icon": "icon.svg",
+      "screenshots": ["screenshots/screenshot-1.png"]
+    }
+  }
+}
