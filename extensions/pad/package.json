@@ -86,6 +86,7 @@
       "storage:write"
     ],
     "marketplace": {
+      "homepage": "https://vikbert.github.io/",
       "icon": "assets/marketplace-icon.png",
       "screenshots": [
         "assets/screenshot-1.png"
