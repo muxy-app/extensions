@@ -14,7 +14,7 @@
   },
   "muxy": {
     "$schema": "https://raw.githubusercontent.com/muxy-app/muxy/main/docs/extensions/schema/manifest.schema.json",
-    "description": "Global right-side notes pad that auto-saves Markdown notes to a folder",
+    "description": "Global right-side notes pad that auto-saves Markdown notes to a folder. Show or hide it with Opt+P.",
     "panels": [
       {
         "id": "main",
@@ -38,7 +38,7 @@
           "kind": "togglePanel",
           "panel": "main"
         },
-        "defaultShortcut": "ctrl+opt+p"
+        "defaultShortcut": "opt+p"
       },
       {
         "id": "new-note",
@@ -93,5 +93,5 @@
       ]
     }
   },
-  "description": "Global right-side notes pad that auto-saves Markdown notes to a folder"
+  "description": "Global right-side notes pad that auto-saves Markdown notes to a folder. Show or hide it with Opt+P."
 }
