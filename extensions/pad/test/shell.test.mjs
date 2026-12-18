@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { listCall, readCall, writeCall, statCall, renameCall, trashCall, parseList } from "../src/shell.js";
 
-const DIR = "/Users/someone/Documents/MyAlfred/01_Notes";
+const DIR = "/Users/example/Documents/Pad";
 
 test("every call runs a static zsh script and passes paths as positional args", () => {
   for (const call of [listCall(DIR), readCall(`${DIR}/a b.md`), statCall(`${DIR}/a.md`), renameCall(DIR, "a.md", "b.md"), trashCall(DIR, "a.md")]) {
