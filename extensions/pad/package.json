@@ -1,0 +1,96 @@
+{
+  "name": "pad",
+  "private": true,
+  "type": "module",
+  "version": "0.3.0",
+  "scripts": {
+    "build": "vite build && node -e \"require('fs').copyFileSync('package.json','dist/package.json')\"",
+    "dev": "vite",
+    "test": "node --test test/*.test.mjs",
+    "install-ext": "node scripts/install.mjs"
+  },
+  "devDependencies": {
+    "vite": "^5.0.0"
+  },
+  "muxy": {
+    "$schema": "https://raw.githubusercontent.com/muxy-app/muxy/main/docs/extensions/schema/manifest.schema.json",
+    "description": "Global right-side notes pad that auto-saves Markdown notes to a folder",
+    "panels": [
+      {
+        "id": "main",
+        "title": "Pad",
+        "icon": {
+          "svg": "assets/icon.svg"
+        },
+        "entry": "index.html",
+        "position": "right",
+        "mode": "pinned",
+        "scope": "global",
+        "hideTopbar": true
+      }
+    ],
+    "commands": [
+      {
+        "id": "toggle-pad",
+        "title": "Pad: Show/Hide",
+        "subtitle": "notes markdown pad toggle",
+        "action": {
+          "kind": "togglePanel",
+          "panel": "main"
+        },
+        "defaultShortcut": "ctrl+opt+p"
+      },
+      {
+        "id": "new-note",
+        "title": "Pad: New Note",
+        "subtitle": "add create note"
+      }
+    ],
+    "topbarItems": [
+      {
+        "id": "toggle",
+        "icon": {
+          "svg": "assets/icon.svg"
+        },
+        "tooltip": "Show/Hide Pad",
+        "command": "toggle-pad"
+      }
+    ],
+    "settings": [
+      {
+        "key": "fontSize",
+        "title": "Note font size (px, 0 = 12)",
+        "type": "number",
+        "defaultValue": 0
+      },
+      {
+        "key": "fontFamily",
+        "title": "Note font family (empty = monospace)",
+        "type": "string",
+        "defaultValue": ""
+      },
+      {
+        "key": "notesFolder",
+        "title": "Notes folder (~ is the home folder)",
+        "type": "string",
+        "defaultValue": "~/Documents/Pad"
+      }
+    ],
+    "events": [
+      "settings.changed"
+    ],
+    "permissions": [
+      "commands:exec",
+      "panels:write",
+      "storage:read",
+      "storage:write"
+    ],
+    "marketplace": {
+      "icon": "assets/marketplace-icon.png",
+      "screenshots": [
+        "assets/screenshot-1.png"
+      ]
+    }
+  },
+  "description": "Global right-side notes pad that auto-saves Markdown notes to a folder"
+}

@@ -1,0 +1,91 @@
+/* The chrome follows Muxy's theme variables (fallbacks cover older builds). The note itself is
+   always soft yellow paper with near-black monospace text; font size and family can be
+   overridden from the Pad settings through inline styles on #editor. */
+:root {
+  color-scheme: light dark;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--muxy-background, #1e1e1e);
+  color: var(--muxy-foreground, #d4d4d4);
+  font: 11px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.bar,
+.conflict {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 4px;
+}
+
+#notes {
+  flex: 1;
+  min-width: 0;
+}
+
+#notes,
+.btn {
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.btn {
+  padding: 1px 7px;
+}
+
+#notes:hover,
+.btn:hover {
+  background: var(--muxy-hover, #2a2d2e);
+}
+
+.btn--danger {
+  color: var(--muxy-diff-remove, #f14c4c);
+}
+
+#editor {
+  flex: 1;
+  min-height: 0;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  resize: none;
+  border: 0;
+  outline: none;
+  color-scheme: light;
+  background: #f3e9bd;
+  color: #111;
+  font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+.status {
+  padding: 3px 8px;
+  color: var(--muxy-foreground-muted, #8b8b8b);
+}
+
+.status.is-error {
+  color: var(--muxy-diff-remove, #f14c4c);
+}
