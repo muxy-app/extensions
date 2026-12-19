@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pad</title>
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body>
+    <div id="app">
+      <div id="conflict" class="conflict" hidden>
+        <span>Changed on disk.</span>
+        <button id="reload" class="btn">Reload</button>
+        <button id="overwrite" class="btn btn--danger">Overwrite</button>
+      </div>
+      <textarea id="editor" spellcheck="false" aria-label="Note text"></textarea>
+      <footer id="status" class="status" role="status" hidden></footer>
+      <nav class="bar">
+        <select id="notes" aria-label="Note"></select>
+        <button id="new" class="btn" title="New note" aria-label="New note">+</button>
+        <button id="delete" class="btn" title="Move the note to .trash" aria-label="Delete note">×</button>
+      </nav>
+    </div>
+  </body>
+</html>
