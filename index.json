@@ -1209,6 +1209,43 @@
       ]
     },
     {
+      "name": "ssh-manager",
+      "description": "Organize and launch SSH connections without installing software on remote hosts.",
+      "version": "0.1.0",
+      "permissions": [
+        "storage:read",
+        "storage:write",
+        "tabs:write",
+        "panels:write",
+        "panes:read",
+        "panes:write",
+        "projects:read",
+        "projects:write"
+      ],
+      "author": {
+        "name": "codeinnovers",
+        "github": "codeinnovers"
+      },
+      "homepage": null,
+      "repository": null,
+      "categories": [
+        "productivity",
+        "developer-tools"
+      ],
+      "official": false,
+      "downloads": 0,
+      "published_at": "2026-12-20T10:23:18Z",
+      "sha256": "65772c3b31887db61c15ec63344c05a9cfeec3fe685d535a729c44d3bb2dbb92",
+      "size": 1255142,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/ssh-manager%400.1.0/ssh-manager-0.1.0.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/ssh-manager%400.1.0/icon.svg",
+      "screenshot_urls": [
+        "https://github.com/muxy-app/extensions/releases/download/ssh-manager%400.1.0/screenshot-1.png",
+        "https://github.com/muxy-app/extensions/releases/download/ssh-manager%400.1.0/screenshot-2.png",
+        "https://github.com/muxy-app/extensions/releases/download/ssh-manager%400.1.0/screenshot-3.png"
+      ]
+    },
+    {
       "name": "sticky-notes",
       "description": "Sticky notes on any edge of the window, with checklists and per-project notes",
       "version": "0.2.3",
