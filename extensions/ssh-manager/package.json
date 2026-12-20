@@ -44,8 +44,8 @@
       }
     ],
     "marketplace": {
-      "author": "Muxy Community",
-      "github": "muxy-app",
+      "author": "codeinnovers",
+      "github": "codeinnovers",
       "categories": ["productivity", "developer-tools"],
       "icon": "assets/icon.svg",
       "screenshots": ["assets/screenshot_1.png","assets/screenshot_2.png","assets/screenshot_3.png"]
