@@ -478,7 +478,7 @@
         "source-control"
       ],
       "official": true,
-      "downloads": 346,
+      "downloads": 347,
       "published_at": "2026-12-10T09:34:45Z",
       "sha256": "32b8a8ddc5114f286bd570bac411af58dfddd4f2f52dd5e2a60cb72b4cf1e503",
       "size": 12077657,
@@ -891,7 +891,7 @@
       "repository": null,
       "categories": [],
       "official": false,
-      "downloads": 0,
+      "downloads": 1,
       "published_at": "2026-12-19T20:12:38Z",
       "sha256": "5518a3e54d316bbbe4af329bdbdc62c944c07df483787dfebf34df5df31f4874",
       "size": 568585,
