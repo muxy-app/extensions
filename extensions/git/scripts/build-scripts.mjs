@@ -1,20 +1,18 @@
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildSync } from "esbuild";
 
 const dist = resolve("dist");
-const out = resolve(dist, "scripts");
-mkdirSync(out, { recursive: true });
-copyFileSync("package.json", resolve(dist, "package.json"));
+const { muxy } = JSON.parse(readFileSync("package.json", "utf8"));
 
-for (const name of ["switch-branch"]) {
-  buildSync({
-    entryPoints: [`scripts/${name}.js`],
-    outfile: resolve(out, `${name}.js`),
-    bundle: true,
-    format: "iife",
-    platform: "browser",
-    target: "es2020",
-    alias: { "@": resolve("src") },
-  });
-}
+buildSync({
+  entryPoints: muxy.commands.filter(({ action }) => action?.kind === "runScript").map(({ action }) => action.script),
+  outbase: ".",
+  outdir: dist,
+  bundle: true,
+  format: "iife",
+  platform: "browser",
+  target: "es2020",
+  alias: { "@": resolve("src") },
+});
+copyFileSync("package.json", resolve(dist, "package.json"));

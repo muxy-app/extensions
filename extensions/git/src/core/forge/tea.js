@@ -1,13 +1,11 @@
 import { run, tryRun, worktreeAdd } from "@/core/git";
-import { fromTea, parseTeaList, teaQueryState, timeline } from "@/core/forge/normalize";
-import { branchSteps, fetchStep, prRef } from "@/core/forge/tea-steps";
-
-const FIELDS = "index,state,title,author,url,mergeable,base,head,ci,updated";
+import { fromTea, parseTeaList, timeline } from "@/core/forge/normalize";
+import { branchSteps, currentStep, fetchStep, listStep, prRef, storedPrStep } from "@/core/forge/tea-steps";
 
 export const kind = "gitea";
 
 export async function list(filter, limit = 100) {
-  const out = await run(["tea", "pr", "list", "--state", teaQueryState(filter), "--fields", FIELDS, "--output", "json", "--limit", String(limit)]);
+  const out = await run(listStep(filter, limit));
   return parseTeaList(out, filter);
 }
 
@@ -23,10 +21,8 @@ async function single(number, comments = false) {
 export async function current() {
   const branch = await currentBranch();
   if (!branch) return null;
-  const stored = (await tryRun(["git", "config", "--get", `branch.${branch}.muxy-pr-number`])).trim();
-  if (stored) return (await single(stored).catch(() => null))?.pr ?? null;
-  const open = await list("open", 100).catch(() => []);
-  return open.find((pr) => pr.headBranch === branch || pr.headBranch.endsWith(`:${branch}`)) ?? null;
+  const { argv, parse } = currentStep(branch, await tryRun(storedPrStep(branch)));
+  return run(argv).then(parse).catch(() => null);
 }
 
 export async function details(number) {
