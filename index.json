@@ -92,7 +92,7 @@
         "ai"
       ],
       "official": false,
-      "downloads": 31,
+      "downloads": 33,
       "published_at": "2026-11-26T20:23:56Z",
       "sha256": "bf1f4ba93d943d939a796d26119d0847c2e9f9148b2fef37e685b30d382500e3",
       "size": 429709,
@@ -292,7 +292,7 @@
         "sql"
       ],
       "official": true,
-      "downloads": 10,
+      "downloads": 13,
       "published_at": "2026-11-26T20:24:16Z",
       "sha256": "91a427fef5baa46086995d5559e77cd1e31bce9563e6cdd1ac754d04ed8cd2b8",
       "size": 1103672,
@@ -400,7 +400,7 @@
         "explorer"
       ],
       "official": true,
-      "downloads": 430,
+      "downloads": 438,
       "published_at": "2026-12-06T11:15:03Z",
       "sha256": "9e8142a66ce4ca27244a6f374779c89b4980db937d13fbc0f628197dc4bbd15e",
       "size": 28147482,
@@ -451,7 +451,7 @@
     {
       "name": "git",
       "description": "Official Git extension for Muxy — GitHub, Forgejo, and Gitea",
-      "version": "2.2.2",
+      "version": "2.3.0",
       "permissions": [
         "commands:exec",
         "panes:read",
@@ -463,6 +463,8 @@
         "worktrees:read",
         "worktrees:write",
         "notifications:write",
+        "system:open",
+        "clipboard:write",
         "git:read",
         "git:write",
         "preferences:read"
@@ -478,15 +480,15 @@
         "source-control"
       ],
       "official": true,
-      "downloads": 351,
-      "published_at": "2026-12-10T09:34:45Z",
-      "sha256": "32b8a8ddc5114f286bd570bac411af58dfddd4f2f52dd5e2a60cb72b4cf1e503",
-      "size": 12077657,
-      "download_url": "https://github.com/muxy-app/extensions/releases/download/git%402.2.2/git-2.2.2.zip",
-      "icon_url": "https://github.com/muxy-app/extensions/releases/download/git%402.2.2/icon.svg",
+      "downloads": 359,
+      "published_at": "2026-12-21T23:11:23Z",
+      "sha256": "4097a840ab00b7e95b555cac745489493c58cc9efeb81e19e986623baa037a66",
+      "size": 12095672,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/git%402.3.0/git-2.3.0.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/git%402.3.0/icon.svg",
       "screenshot_urls": [
-        "https://github.com/muxy-app/extensions/releases/download/git%402.2.2/screenshot-1.png",
-        "https://github.com/muxy-app/extensions/releases/download/git%402.2.2/screenshot-2.png"
+        "https://github.com/muxy-app/extensions/releases/download/git%402.3.0/screenshot-1.png",
+        "https://github.com/muxy-app/extensions/releases/download/git%402.3.0/screenshot-2.png"
       ]
     },
     {
@@ -547,7 +549,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 8,
+      "downloads": 9,
       "published_at": "2026-11-26T20:24:45Z",
       "sha256": "59396b21c2779d746867da98c2c50ff6c29bb504d5159dc525aa6b5a6b781f12",
       "size": 756566,
@@ -801,7 +803,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 2,
+      "downloads": 4,
       "published_at": "2026-12-17T17:06:12Z",
       "sha256": "0f76d0af34bcc868399b0e1c3c3d2d7be46f3b718fc17836e5242ed07ded0a63",
       "size": 243823,
@@ -1059,7 +1061,7 @@
         "code-review"
       ],
       "official": false,
-      "downloads": 10,
+      "downloads": 11,
       "published_at": "2026-11-26T20:25:37Z",
       "sha256": "f163153716fd9cfbd84f897556f846e4b82c268e305a1e459e19b6cc1e59cd71",
       "size": 2050372,
@@ -1129,7 +1131,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 3,
+      "downloads": 4,
       "published_at": "2026-12-03T19:03:16Z",
       "sha256": "091ad6e9413de8cfce44bfc7302402ebd584c07eaa32962d0a7f1a3491e8b76b",
       "size": 95630,
@@ -1265,7 +1267,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 14,
+      "downloads": 15,
       "published_at": "2026-11-26T20:25:53Z",
       "sha256": "fa6dadc9e14262cbe14b871367b29956152b84382b968e92417c3961ec357eb6",
       "size": 454464,
@@ -1299,7 +1301,7 @@
         "utilities"
       ],
       "official": false,
-      "downloads": 5,
+      "downloads": 6,
       "published_at": "2026-11-26T20:25:57Z",
       "sha256": "f0ce79b8c66c2cfec01ff9ab303dc440ca8ed5aa33fb5b73973b472e50004314",
       "size": 813793,
@@ -1330,7 +1332,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 3,
+      "downloads": 4,
       "published_at": "2026-11-26T20:26:01Z",
       "sha256": "0e4360bc626fd2c9387a539f9ce699dd0bbb847b2a422e64a522dc5d0d4b5652",
       "size": 123439,
@@ -1419,7 +1421,7 @@
         "web"
       ],
       "official": false,
-      "downloads": 2,
+      "downloads": 3,
       "published_at": "2026-11-26T20:26:05Z",
       "sha256": "d60cf3280574023e30deff8d6276bfd20e5649cd844b2f44b5bfb4094e5582cd",
       "size": 34755,
@@ -1464,7 +1466,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 20,
+      "downloads": 21,
       "published_at": "2026-12-04T20:00:47Z",
       "sha256": "2016374a01e35da6eae6253ea5fde7d316af8020a3a657cdbb26eb3b4fe1cb07",
       "size": 1685370,
