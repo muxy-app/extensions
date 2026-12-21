@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pin, repoInfo, savedDir } from "@/core/target";
+import { pin, repoInfo } from "@/core/target";
+import { savedDir } from "@/core/target-path";
 
 test("savedDir reuses the saved target only for the same terminal dir", () => {
   const saved = { cwd: "/a", root: "/a", forDir: "/a/src" };

@@ -1,5 +1,6 @@
 import * as gh from "@/core/forge/gh";
 import * as tea from "@/core/forge/tea";
+import { loginStep, parseTeaHosts } from "@/core/forge/tea-steps";
 import { remoteUrl, tryRun } from "@/core/git";
 import { remoteHost } from "@/core/remote";
 
@@ -7,17 +8,7 @@ let teaHosts = null;
 const backends = new Map();
 
 function loadTeaHosts() {
-  teaHosts ??= tryRun(["tea", "login", "list", "--output", "json"]).then((out) => {
-    const hosts = new Set();
-    try {
-      for (const login of JSON.parse(out || "[]")) {
-        const host = remoteHost(login.url);
-        if (host) hosts.add(host);
-        if (login.ssh_host) hosts.add(String(login.ssh_host).toLowerCase());
-      }
-    } catch {}
-    return hosts;
-  });
+  teaHosts ??= tryRun(loginStep).then(parseTeaHosts);
   return teaHosts;
 }
 

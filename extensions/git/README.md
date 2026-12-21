@@ -51,8 +51,22 @@ pull requests, and workflow runs.
 - **Pull request browser** (`cmd+shift+y`): search open pull requests, with
   full details beside the list. `enter` checks one out, and `shift+enter`
   creates a worktree.
-- **Palette commands**: Switch Branch…, Pull Requests…, Create Pull Request…,
-  and Open Changes.
+
+## Command palette
+
+Press `cmd+shift+p` and search for `Git`. These commands use the current branch
+in the focused terminal’s repository, even when Source Control is closed.
+
+- **Show PR in Browser** opens the branch’s pull request in your default browser.
+- **Copy PR Link** copies the same URL to your clipboard.
+- **Copy Branch Name** copies the branch name without contacting the remote.
+
+If the branch has no pull request, the first two commands show a notification.
+They use `system:open` to open links and `clipboard:write` to copy text on your
+computer, including when you work over SSH.
+
+The palette also offers Switch Branch…, Pull Requests…, Create Pull Request…,
+and Open Changes.
 
 ## Pull request backends
 

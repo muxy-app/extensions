@@ -2,7 +2,7 @@
   "name": "git",
   "private": true,
   "type": "module",
-  "version": "2.2.2",
+  "version": "2.3.0",
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/build-scripts.mjs",
@@ -32,6 +32,8 @@
       "worktrees:read",
       "worktrees:write",
       "notifications:write",
+      "system:open",
+      "clipboard:write",
       "git:read",
       "git:write",
       "preferences:read"
@@ -113,6 +115,24 @@
         }
       },
       {
+        "id": "show-pr",
+        "title": "Git: Show PR in Browser",
+        "subtitle": "Open the current branch’s pull request",
+        "action": {
+          "kind": "runScript",
+          "script": "scripts/show-pr.js"
+        }
+      },
+      {
+        "id": "copy-pr-link",
+        "title": "Git: Copy PR Link",
+        "subtitle": "Copy the URL of the current branch’s pull request",
+        "action": {
+          "kind": "runScript",
+          "script": "scripts/copy-pr-link.js"
+        }
+      },
+      {
         "id": "create-pr",
         "title": "Git: Create Pull Request…",
         "subtitle": "Commit, push, and open a pull request",
@@ -135,6 +155,15 @@
           "width": 860,
           "height": 620,
           "dismissOnOutsideClick": true
+        }
+      },
+      {
+        "id": "copy-branch-name",
+        "title": "Git: Copy Branch Name",
+        "subtitle": "Copy the current branch name to the clipboard",
+        "action": {
+          "kind": "runScript",
+          "script": "scripts/copy-branch-name.js"
         }
       },
       {

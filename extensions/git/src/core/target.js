@@ -1,4 +1,4 @@
-const KEY = "git-custom.target";
+import { savedDir, TARGET_KEY, terminalPath } from "@/core/target-path";
 
 let current = { cwd: "", root: "", gitDir: "", forDir: "" };
 let pinned = null;
@@ -9,15 +9,9 @@ export const getRoot = () => current.root;
 export const getCwd = () => current.cwd;
 export const lastTerminalDir = () => lastDir;
 
-export function pickPane(panes, activeId) {
-  const mine = activeId ? panes.filter((pane) => pane.worktreeID === activeId) : panes;
-  return mine.find((pane) => pane.isFocused) ?? mine[0] ?? null;
-}
-
 export async function terminalDir() {
   const [panes, trees] = await Promise.all([muxy.panes.list().catch(() => []), muxy.worktrees.list().catch(() => [])]);
-  const active = trees.find((tree) => tree.isActive);
-  return pickPane(panes, active?.id)?.workingDirectory || active?.path || "";
+  return terminalPath(panes, trees);
 }
 
 export function parseProbe(stdout) {
@@ -35,21 +29,16 @@ async function probe(dir) {
 
 async function remember() {
   try {
-    await muxy.storage.set(KEY, current);
+    await muxy.storage.set(TARGET_KEY, current);
   } catch {}
 }
 
 async function recall() {
   try {
-    return (await muxy.storage.get(KEY)) ?? null;
+    return (await muxy.storage.get(TARGET_KEY)) ?? null;
   } catch {
     return null;
   }
-}
-
-export function savedDir(saved, dir) {
-  const target = saved?.root || saved?.cwd || "";
-  return target && (!dir || saved.forDir === dir) ? target : dir;
 }
 
 export async function repoInfo({ follow = false, focused = false } = {}) {

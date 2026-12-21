@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseProbe, pickPane } from "@/core/target";
+import { parseProbe } from "@/core/target";
+import { pickPane } from "@/core/target-path";
 import { parseWorktrees } from "@/core/git";
 
 test("parseProbe reads root and git dir", () => {
