@@ -4,6 +4,7 @@ import { openMenu } from "@/shared/menu";
 import { relativeTime, absoluteTime } from "@/shared/time";
 import { VirtualList } from "@/shared/virtual-list";
 import { computeGraph } from "@/core/graph";
+import { lastResult } from "@/core/memo";
 import * as git from "@/core/git";
 import { placeholder, spinner } from "@/panel/ui";
 import { rail } from "@/panel/history/rail";
@@ -12,6 +13,8 @@ import { pull } from "@/panel/ops/sync";
 
 const ROW_HEIGHT = 28;
 const PAGE = 100;
+const NEXT_PAGE = 200;
+const LOAD_AHEAD = 60 * ROW_HEIGHT;
 
 function refChips(refs) {
   const shown = refs.slice(0, 2);
@@ -39,6 +42,8 @@ export class HistoryView {
     this.stale = true;
     this.visible = false;
     this.query = "";
+    this.graph = lastResult(computeGraph);
+    this.incomingGraph = lastResult(computeGraph);
     this.incomingOpen = false;
     this.filterInput = h("input", {
       class: "field",
@@ -106,10 +111,10 @@ export class HistoryView {
     const rows = [];
     if (this.incoming.length && !this.query) {
       rows.push({ type: "header", key: "incoming" });
-      if (this.incomingOpen) for (const graph of computeGraph(this.incoming)) rows.push({ type: "commit", key: `in:${graph.commit.hash}`, graph, incoming: true });
+      if (this.incomingOpen) for (const graph of this.incomingGraph(this.incoming)) rows.push({ type: "commit", key: `in:${graph.commit.hash}`, graph, incoming: true });
     }
     const filtered = this.query ? this.commits.filter((commit) => matches(commit, this.query)) : this.commits;
-    const graphs = this.query ? filtered.map((commit) => ({ commit, col: 0, hasChild: false, joins: [], pass: [], edges: [], width: 1 })) : computeGraph(filtered);
+    const graphs = this.query ? filtered.map((commit) => ({ commit, col: 0, hasChild: false, joins: [], pass: [], edges: [], width: 1 })) : this.graph(filtered);
     for (const graph of graphs) rows.push({ type: "commit", key: graph.commit.hash, graph });
     if (this.hasMore && this.loading) rows.push({ type: "more", key: "more" });
     return rows;
@@ -151,16 +156,16 @@ export class HistoryView {
   }
 
   async maybeLoadMore() {
-    if (!this.hasMore || this.loading || this.query || !this.list.nearBottom(400)) return;
+    if (!this.hasMore || this.loading || this.query || !this.list.nearBottom(LOAD_AHEAD)) return;
     const id = this.loadId;
     this.loading = true;
     this.renderRows();
     try {
-      const page = await git.log({ skip: this.commits.length, maxCount: PAGE });
+      const page = await git.log({ skip: this.commits.length, maxCount: NEXT_PAGE });
       if (id !== this.loadId) return;
       const known = new Set(this.commits.map((commit) => commit.hash));
       this.commits = [...this.commits, ...page.filter((commit) => !known.has(commit.hash))];
-      this.hasMore = page.length >= PAGE;
+      this.hasMore = page.length >= NEXT_PAGE;
     } catch {
       this.hasMore = false;
     }
@@ -213,7 +218,7 @@ export class HistoryView {
     }
     const now = state.status;
     const was = prev.status;
-    if (state.headVersion !== prev.headVersion || (was && (now?.branch !== was.branch || now?.ahead !== was.ahead || (now?.staged.length ?? 0) < was.staged.length))) this.stale = true;
+    if (state.headVersion !== prev.headVersion || (was && (now?.branch !== was.branch || now?.ahead !== was.ahead || now?.behind !== was.behind || (now?.staged.length ?? 0) < was.staged.length))) this.stale = true;
     if (this.visible && this.stale && state.phase === "ready") void this.reload();
   }
 

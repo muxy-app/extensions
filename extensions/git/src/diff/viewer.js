@@ -1,5 +1,7 @@
-import { CodeView, getFiletypeFromFileName, parsePatchFiles, preloadHighlighter } from "@pierre/diffs";
+import { CodeView, parsePatchFiles } from "@pierre/diffs";
 import { getOrCreateWorkerPoolSingleton } from "@pierre/diffs/worker";
+import { textHash } from "@/diff/patch";
+import { POOL_SIZE, takeWorker } from "@/diff/workers";
 import { HEADER_CSS, MUXY_DIFF_THEME, registerMuxyDiffTheme } from "@/diff/theme";
 
 const STATUS = { new: "A", deleted: "D", change: "M", "rename-pure": "R", "rename-changed": "R" };
@@ -10,8 +12,8 @@ function workerPool() {
   try {
     return getOrCreateWorkerPoolSingleton({
       poolOptions: {
-        workerFactory: () => new Worker(new URL("@pierre/diffs/worker/worker.js", import.meta.url), { type: "module" }),
-        poolSize: 3,
+        workerFactory: takeWorker,
+        poolSize: POOL_SIZE,
       },
       highlighterOptions: { theme: MUXY_DIFF_THEME, lineDiffType: "word", preferredHighlighter: "shiki-js" },
     });
@@ -28,7 +30,7 @@ export function parseGroup(group) {
       const additions = fileDiff.hunks.reduce((sum, hunk) => sum + hunk.additionLines, 0);
       const deletions = fileDiff.hunks.reduce((sum, hunk) => sum + hunk.deletionLines, 0);
       const path = fileDiff.name;
-      fileDiff.cacheKey = `${fileDiff.prevObjectId ?? ""}:${fileDiff.newObjectId ?? ""}:${path}:${fileDiff.hunks.length}:${additions}:${deletions}`;
+      fileDiff.cacheKey = `${fileDiff.prevObjectId ?? ""}:${fileDiff.newObjectId ?? textHash(fileDiff.additionLines)}:${path}:${fileDiff.hunks.length}:${additions}:${deletions}`;
       items.push({
         id: `${group.id}:${path}`,
         group: group.id,
@@ -45,7 +47,7 @@ export function parseGroup(group) {
 }
 
 export class DiffViewer {
-  constructor(host, { onActive, onHeaderAction, headerActions }) {
+  constructor(host, { onActive, onHeaderAction, headerActions, style, wrap, zoom }) {
     registerMuxyDiffTheme();
     this.host = host;
     this.onActive = onActive;
@@ -55,9 +57,9 @@ export class DiffViewer {
     this.byId = new Map();
     this.collapsed = new Set();
     this.versions = new Map();
-    this.style = "split";
-    this.wrap = true;
-    this.zoom = 1;
+    this.style = style;
+    this.wrap = wrap;
+    this.zoom = zoom;
     this.suppress = false;
     this.frame = 0;
     this.active = "";
@@ -99,12 +101,6 @@ export class DiffViewer {
     this.byId = new Map(items.map((item) => [item.id, item]));
     for (const id of [...this.collapsed]) if (!this.byId.has(id)) this.collapsed.delete(id);
     this.publish();
-    const langs = new Set();
-    for (const item of items) {
-      const lang = getFiletypeFromFileName(item.path);
-      if (lang && lang !== "text") langs.add(lang);
-    }
-    if (langs.size) void preloadHighlighter({ themes: [MUXY_DIFF_THEME], langs: [...langs] }).catch(() => undefined);
   }
 
   publish() {

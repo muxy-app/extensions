@@ -4,6 +4,7 @@ import { alertError, errorMessage, setDialogAnchor, toast } from "@/shared/actio
 import { boundedMap } from "@/shared/prefs";
 import { relativeTime } from "@/shared/time";
 import * as git from "@/core/git";
+import { getRoot } from "@/core/target";
 import { forgeFor } from "@/core/forge";
 import { checksLabel, prTone } from "@/core/forge/normalize";
 import { PrDetail } from "@/panel/prs/detail";
@@ -41,7 +42,7 @@ export class PrBrowser {
       },
     };
     this.detail = new PrDetail(this.ctl, { onChanged: () => void this.load(true), onLeave: () => close() });
-    this.search = h("input", { class: "browser-search-input", placeholder: "Search open pull requests", spellcheck: "false", autocomplete: "off", oninput: () => this.filter() });
+    this.search = h("input", { class: "browser-search-input", placeholder: "Search open pull requests", spellcheck: "false", autocomplete: "off", oninput: () => this.filter(null, 120) });
     this.count = h("span", { class: "browser-count" });
     this.list = h("div", { class: "browser-list", role: "listbox" });
     this.status = h("span", { class: "browser-status" });
@@ -66,12 +67,12 @@ export class PrBrowser {
     window.addEventListener("keydown", (event) => this.onKey(event));
     this.list.addEventListener("click", (event) => {
       const index = Number(event.target.closest?.(".browser-row")?.dataset.index);
-      if (Number.isFinite(index)) this.select(index);
+      if (Number.isFinite(index)) this.select(index, { settle: 0 });
     });
     this.search.focus();
     let repo;
     try {
-      repo = await git.repoInfo({ focused: true });
+      repo = await git.repoInfo({ focused: true, onTarget: (dir) => dir === getRoot() && void forgeFor(dir) });
     } catch (err) {
       this.showError(err);
       return;
@@ -111,12 +112,12 @@ export class PrBrowser {
     setText(this.status, `${prs.length} open pull request${prs.length === 1 ? "" : "s"}`);
   }
 
-  filter(keep = null) {
+  filter(keep = null, settle = 0) {
     this.query = this.search.value.trim().toLowerCase();
     this.visible = this.prs.filter((pr) => matches(pr, this.query));
     const index = keep ? this.visible.findIndex((pr) => pr.number === keep) : 0;
     this.renderList();
-    this.select(Math.max(0, index), true);
+    this.select(Math.max(0, index), { force: true, settle });
   }
 
   renderList() {
@@ -146,7 +147,7 @@ export class PrBrowser {
     );
   }
 
-  select(index, force = false) {
+  select(index, { force = false, settle = 120 } = {}) {
     if (!this.visible.length) {
       this.detail.pr = null;
       fill(this.detail.el);
@@ -157,8 +158,7 @@ export class PrBrowser {
     this.selected = next;
     for (const row of this.list.querySelectorAll(".browser-row")) row.classList.toggle("browser-row-on", Number(row.dataset.index) === next);
     this.list.querySelector(".browser-row-on")?.scrollIntoView({ block: "nearest" });
-    clearTimeout(this.detailTimer);
-    this.detailTimer = setTimeout(() => void this.detail.open(this.visible[next]), force ? 0 : 120);
+    void this.detail.open(this.visible[next], { settle });
   }
 
   onKey(event) {

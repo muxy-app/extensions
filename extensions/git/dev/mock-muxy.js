@@ -1,7 +1,10 @@
 (() => {
+  const startedAt = performance.now();
   const ROOT = "/Users/dev/project";
   const params = new URLSearchParams(location.search);
   const LATENCY = Number(params.get("latency") ?? 15);
+  const HOST = Number(params.get("host") ?? 3);
+  const FORGE = Number(params.get("forge") ?? 300);
   const CHANGES = Number(params.get("changes") ?? 40);
   const COMMITS = Number(params.get("commits") ?? 3000);
   const light = params.get("theme") === "light";
@@ -11,7 +14,15 @@
     return fn();
   };
   const calls = {};
-  const count = (name) => (calls[name] = (calls[name] ?? 0) + 1);
+  const log = [];
+  const count = (name) => {
+    calls[name] = (calls[name] ?? 0) + 1;
+    log.push({ name, at: performance.now() - startedAt });
+  };
+  const host = (name, fn) => {
+    count(name);
+    return call(fn, HOST);
+  };
 
   const theme = light
     ? { background: "#ffffff", foreground: "#1d1d1f", foregroundMuted: "#6e6e73", surface: "#f2f2f4", surfaceSolid: "#ffffff", border: "#e1e1e6", hover: "#ebebef", accent: "#0a84ff", accentForeground: "#ffffff", accentSoft: "rgba(10,132,255,0.16)", diffAdd: "#1f9d55", diffRemove: "#d93f3f", diffHunk: "#b7791f", colorScheme: "light", topbarHeight: "32px" }
@@ -19,6 +30,7 @@
   for (const [key, value] of Object.entries(theme)) document.documentElement.style.setProperty(`--muxy-${key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`, value);
 
   const dirs = ["src/components", "src/lib", "src/lib/deep/nested", "docs", "tests", "scripts", ""];
+  const exts = ["md", "js", "ts", "css", "py", "rs", "json", "tsx"];
   const state = {
     branch: "feature/login",
     staged: new Map(),
@@ -34,7 +46,7 @@
     state.unstaged.clear();
     for (let i = 0; i < n; i += 1) {
       const dir = dirs[i % dirs.length];
-      const path = `${dir ? `${dir}/` : ""}file-${i}.${i % 3 ? "js" : "md"}`;
+      const path = `${dir ? `${dir}/` : ""}file-${i}.${exts[i % exts.length]}`;
       const code = i % 11 === 0 ? "?" : i % 13 === 0 ? "D" : i % 17 === 0 ? "A" : "M";
       if (i % 4 === 0 && code !== "?") state.staged.set(path, { status: code, additions: (i * 7) % 90, deletions: (i * 3) % 40 });
       else state.unstaged.set(path, { status: code, additions: code === "D" ? 0 : (i * 5) % 120, deletions: code === "?" ? 0 : (i * 2) % 30 });
@@ -64,21 +76,34 @@
     for (const fn of listeners.get(name) ?? []) fn(payload);
   };
 
-  const file = (path, info) => ({ path, oldPath: null, status: info.status, isStaged: false, isUnstaged: false, isBinary: false, additions: info.additions, deletions: info.deletions });
-  function status() {
-    count("status");
-    if (state.staged.size + state.unstaged.size > 4096) throw new Error("More than 4096 changed files; narrow changes using Git");
-    const conflicts = [...state.conflicts].map((path) => ({ path, status: "UU", additions: 0, deletions: 0 }));
-    return {
-      branch: state.branch,
-      defaultBranch: "main",
-      aheadBehind: { ahead: state.ahead, behind: state.behind },
-      branches: [],
-      stagedFiles: [...state.staged].map(([p, i]) => file(p, i)),
-      unstagedFiles: [...[...state.unstaged].map(([p, i]) => file(p, i)), ...conflicts],
-      pullRequest: null,
-    };
+  function porcelain() {
+    const counts = [state.ahead && `ahead ${state.ahead}`, state.behind && `behind ${state.behind}`].filter(Boolean).join(", ");
+    const entries = [`## ${state.branch}...origin/${state.branch}${counts ? ` [${counts}]` : ""}`];
+    for (const path of state.conflicts) entries.push(`UU ${path}`);
+    for (const [p, i] of state.staged) entries.push(`${i.status}  ${p}`);
+    for (const [p, i] of state.unstaged) entries.push(i.status === "?" ? `?? ${p}` : ` ${i.status} ${p}`);
+    return `${entries.join("\0")}\0`;
   }
+
+  const refName = (ref) => (ref.kind === "tag" ? `tag: ${ref.name}` : ref.name);
+  const logText = (list) => list.map((c) => `${[c.hash, c.shortHash, c.subject, c.authorName, c.authorDate, c.parentHashes.join(" "), c.refs.map(refName).join(", ")].join("\x1f")}\x1e`).join("\n");
+
+  function stage(paths) {
+    for (const path of paths) {
+      const info = state.unstaged.get(path);
+      if (info) state.staged.set(path, { ...info, status: info.status === "?" ? "A" : info.status });
+      state.unstaged.delete(path);
+      state.conflicts.delete(path);
+    }
+  }
+  function unstage(paths) {
+    for (const path of paths) {
+      const info = state.staged.get(path);
+      if (info) state.unstaged.set(path, info);
+      state.staged.delete(path);
+    }
+  }
+  const untrackedText = (path) => `untracked ${path}\nline two\n`;
 
   function lines(n, prefix) {
     return Array.from({ length: n }, (_, i) => `${prefix}  const value${i} = compute(${i}); // ${prefix === "+" ? "new" : "old"}`).join("\n");
@@ -98,20 +123,20 @@
     return out;
   }
 
-  const prs = Array.from({ length: 25 }, (_, i) => ({
+  const prs = Array.from({ length: Number(params.get("prs") ?? 25) }, (_, i) => ({
     number: 400 - i,
     title: ["Add login flow with OAuth providers", "Bump dependencies", "Fix flaky test in scheduler", "Dark mode toggle", "Refactor the storage layer"][i % 5],
     author: { login: authors[i % 4].toLowerCase() },
-    headBranch: i === 0 ? "feature/login" : `feature/topic-${i}`,
-    baseBranch: "main",
-    state: i > 18 ? "MERGED" : "OPEN",
+    headRefName: i === 0 ? "feature/login" : `feature/topic-${i}`,
+    baseRefName: "main",
+    state: i % 25 > 18 ? "MERGED" : "OPEN",
     url: `https://github.com/dev/project/pull/${400 - i}`,
     isDraft: i === 3,
     updatedAt: new Date(Date.now() - i * 3600e3 * 9).toISOString(),
     mergeable: i === 4 ? "CONFLICTING" : "MERGEABLE",
     mergeStateStatus: "CLEAN",
     reviewDecision: i === 0 ? "APPROVED" : "",
-    checks: { passing: i % 3 === 0 ? 5 : 3, failing: i % 3 === 1 ? 1 : 0, pending: i % 3 === 2 ? 2 : 0, total: 5 },
+    statusCheckRollup: Array.from({ length: 5 }, (_, c) => ({ name: `check-${c}`, status: i % 3 === 2 && c < 2 ? "IN_PROGRESS" : "COMPLETED", conclusion: i % 3 === 1 && c === 0 ? "FAILURE" : "SUCCESS" })),
   }));
 
   function exec(argv) {
@@ -121,18 +146,36 @@
     if (argv[0] === "sh" && cmd.includes("rebase-merge")) return ok(state.op ? `${state.op}\n` : "");
     if (argv[0] === "sh" && cmd.includes("MERGE_MSG")) return ok(state.op ? "Merge branch 'main' into feature/login\n" : "");
     if (cmd.startsWith("git status --porcelain")) {
-      const entries = [`## ${state.branch}...origin/${state.branch} [ahead ${state.ahead}, behind ${state.behind}]`];
-      for (const [p, i] of state.staged) entries.push(`${i.status}  ${p}`);
-      for (const [p, i] of state.unstaged) entries.push(i.status === "?" ? `?? ${p}` : ` ${i.status} ${p}`);
-      return ok(`${entries.join("\0")}\0`);
+      count("status");
+      return ok(porcelain());
     }
+    if (cmd.startsWith("git rev-parse --show-toplevel")) return ok(`${ROOT}\n${ROOT}/.git\n`);
+    if (cmd.startsWith("git symbolic-ref")) return ok("origin/main\n");
+    if (cmd.startsWith("git rev-list --left-right")) return ok(`${state.behind}\t${state.ahead}\n`);
+    if (cmd.startsWith("git for-each-ref")) return ok((cmd.includes("refs/heads") ? ["main", "feature/login", "feature/dark-mode"] : ["origin/HEAD", "origin/main", "origin/feature/login"]).join("\n"));
+    if (cmd.startsWith("git -c core.editor=true add")) return stage(argv[4] === "-A" ? [...state.unstaged.keys()] : argv.slice(5)), ok();
+    if (cmd.startsWith("git -c core.editor=true restore --staged")) return unstage(argv.slice(6)), ok();
+    if (cmd.startsWith("git diff --no-color")) return ok(patchFor(cmd.includes("--cached") ? state.staged : state.unstaged));
+    if (cmd.startsWith("git -c core.editor=true show --first-parent")) {
+      const hash = argv.at(-1);
+      return ok(`${[hash, hash.slice(0, 7), "Ada", "ada@example.com", new Date().toISOString(), commits[1].hash, "Change 42: update module\n\nLonger explanation of the change\nacross lines.\n"].join("\0")}\0\n${patchFor(new Map([...state.staged].slice(0, 6)))}`);
+    }
+    if (argv[0] === "sh" && cmd.includes("head -c")) return ok(argv.slice(6).map((path) => `${untrackedText(path)}${argv[5]}0`).join(""));
+    if (argv[0] === "head") return ok(untrackedText(argv.at(-1)));
+    if (cmd.startsWith("gh pr list")) return ok(JSON.stringify(prs.filter((pr) => argv[4] === "all" || pr.state.toLowerCase() === argv[4])));
+    if (cmd.startsWith("gh pr diff")) return ok(patchFor(state.unstaged));
     if (cmd.startsWith("git remote get-url")) return ok("git@github.com:dev/project.git\n");
     if (cmd.startsWith("tea ")) return { stdout: "", stderr: "tea: command not found", exitCode: 127 };
     if (cmd.startsWith("git log") && cmd.includes("HEAD..@{upstream}")) return ok(`f00dbabe00000001\x1ff00dbab\x1fUpstream fix from teammate\x1fGrace\x1f${new Date().toISOString()}\x1f${commits[0].hash}\x1forigin/feature/login\x1e\n`);
     if (cmd.startsWith("git rev-list")) return ok(`${commits[0].hash}\n${commits[1].hash}\n`);
-    if (cmd.startsWith("git show -s")) return ok(`${argv.at(-1)}\x00${argv.at(-1).slice(0, 7)}\x00Ada\x00ada@example.com\x00${new Date().toISOString()}\x00${commits[1].hash}\x00Change 42: update module\n\nLonger explanation of the change\nacross lines.\n`);
+    if (cmd.startsWith("git log")) {
+      const option = (name, fallback) => Number(argv.find((arg) => arg.startsWith(name))?.slice(name.length) ?? fallback);
+      const skip = option("--skip=", 0);
+      return ok(logText(commits.slice(skip, skip + option("--max-count=", 100))));
+    }
+    if (cmd.startsWith("git -c core.editor=true show -s")) return ok(`${argv.at(-1)}\x00${argv.at(-1).slice(0, 7)}\x00Ada\x00ada@example.com\x00${new Date().toISOString()}\x00${commits[1].hash}\x00Change 42: update module\n\nLonger explanation of the change\nacross lines.\n`);
     if (cmd.startsWith("git -c core.editor=true show") || cmd.startsWith("git -c core.editor=true diff")) return ok(patchFor(new Map([...state.staged].slice(0, 6))));
-    if (cmd.startsWith("gh pr view")) return ok(JSON.stringify({ ...prs[0], body: "## Summary\n\nAdds **OAuth** login.\n\n- Google\n- GitHub\n\n```js\nlogin()\n```", additions: 120, deletions: 8, changedFiles: 6, createdAt: new Date(Date.now() - 3 * 864e5).toISOString(), labels: [{ name: "feature" }, { name: "auth" }], comments: [{ id: "c1", author: { login: "grace" }, body: "Looks great! One nit: can we rename `loginFlow`?", createdAt: new Date(Date.now() - 2 * 864e5).toISOString() }], reviews: [{ id: "r1", author: { login: "linus" }, state: "APPROVED", body: "", submittedAt: new Date(Date.now() - 864e5).toISOString() }, { id: "r2", author: { login: "ken" }, state: "CHANGES_REQUESTED", body: "Please add tests for the **token refresh** path.", submittedAt: new Date(Date.now() - 36e5).toISOString() }] }));
+    if (cmd.startsWith("gh pr view")) return ok(JSON.stringify({ ...(prs.find((pr) => pr.number === Number(argv[3])) ?? prs[0]), body: "## Summary\n\nAdds **OAuth** login.\n\n- Google\n- GitHub\n\n```js\nlogin()\n```", additions: 120, deletions: 8, changedFiles: 6, createdAt: new Date(Date.now() - 3 * 864e5).toISOString(), labels: [{ name: "feature" }, { name: "auth" }], comments: [{ id: "c1", author: { login: "grace" }, body: "Looks great! One nit: can we rename `loginFlow`?", createdAt: new Date(Date.now() - 2 * 864e5).toISOString() }], reviews: [{ id: "r1", author: { login: "linus" }, state: "APPROVED", body: "", submittedAt: new Date(Date.now() - 864e5).toISOString() }, { id: "r2", author: { login: "ken" }, state: "CHANGES_REQUESTED", body: "Please add tests for the **token refresh** path.", submittedAt: new Date(Date.now() - 36e5).toISOString() }] }));
     if (cmd.startsWith("gh pr checks")) return ok(JSON.stringify([{ name: "build", state: "SUCCESS", bucket: "pass", link: "https://x", workflow: "CI" }, { name: "test", state: "FAILURE", bucket: "fail", link: "https://x", workflow: "CI" }, { name: "lint", bucket: "pending", workflow: "CI" }]));
     if (cmd.startsWith("gh run list")) return ok(JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ databaseId: 900 + i, displayTitle: `CI for change ${i}`, workflowName: i % 2 ? "CI" : "Release", status: i === 0 ? "in_progress" : "completed", conclusion: i === 0 ? "" : i % 4 === 1 ? "failure" : "success", headBranch: i % 3 ? "main" : "feature/login", event: "push", url: "https://x", createdAt: new Date(Date.now() - i * 4e6).toISOString() }))));
     if (cmd.startsWith("git stash list")) return ok("stash@{0}\x1fWIP on feature/login\x1f2 hours ago\n");
@@ -140,6 +183,7 @@
   }
 
   const opened = [];
+  const stored = new Map(params.has("saved") ? [["git-custom.target", { cwd: ROOT, root: ROOT, gitDir: `${ROOT}/.git`, forDir: ROOT }]] : []);
   const api = {
     extensionID: "git",
     tabInstanceID: params.get("tab") ?? "tab-1",
@@ -149,11 +193,16 @@
     focused: true,
     onDataChange: () => () => {},
     onThemeChange: () => () => {},
-    preferences: { get: async () => ({ interfaceSize: params.get("size") ?? "regular" }) },
+    preferences: { get: () => host("preferences.get", () => ({ interfaceSize: params.get("size") ?? "regular" })) },
     onFocus: () => () => {},
     toast: async (o) => console.info("[toast]", o),
     notifications: { notify: async (o) => console.info("[notify]", o) },
-    exec: (argv, opts) => call(() => exec(Array.isArray(argv) ? argv : ["sh", argv.shell])),
+    exec: (argv) => {
+      count("exec");
+      return call(() => exec(argv), argv[0] === "gh" ? FORGE : LATENCY);
+    },
+    panes: { list: () => host("panes.list", () => [{ id: "pane-1", isFocused: true, workingDirectory: ROOT, worktreeID: "wt-1" }]) },
+    storage: { get: (key) => host("storage.get", () => stored.get(key) ?? null), set: (key, value) => host("storage.set", () => void stored.set(key, value)) },
     dialog: {
       confirm: async (o) => (window.__autoConfirm === false ? "Cancel" : o.buttons[0]),
       alert: async (o) => console.warn("[alert]", o.title, o.message),
@@ -162,7 +211,7 @@
     },
     modal: { open: async (o) => (console.info("[picker]", o.placeholder, (o.items ?? []).length), null), openWebview: async () => null, submitWebview: async () => null, closeWebview: async () => null },
     tabs: { open: async (r) => (opened.push(r), "tab-x"), switchTo: async () => { throw new Error("no tab"); }, setTitle: async (t) => (document.title = t), setIcon: async () => null },
-    worktrees: { refresh: async () => null },
+    worktrees: { refresh: async () => null, list: () => host("worktrees.list", () => [{ id: "wt-1", path: ROOT, isActive: true }]) },
     lifecycle: { onBeforeClose: () => () => {}, close: async () => null },
     events: {
       subscribe(name, fn) {
@@ -172,57 +221,14 @@
       },
       emit: async () => null,
     },
-    files: { read: (path) => call(() => ({ path, content: `untracked ${path}\nline two\n`, size: 30 })) },
-    git: {
-      status: () => call(status),
-      repoInfo: () => call(() => ({ root: ROOT, gitDir: ".git", isWorktree: false, currentBranch: state.branch })),
-      aheadBehind: () => call(() => ({ ahead: state.ahead, behind: state.behind, hasUpstream: true })),
-      log: (o = {}) => call(() => (count("log"), commits.slice(o.skip ?? 0, (o.skip ?? 0) + (o.maxCount ?? 100)))),
-      branches: () => call(() => ["main", "feature/login", "feature/dark-mode"]),
-      remoteBranches: () => call(() => ["origin/main", "origin/feature/login", "origin/release"]),
-      currentBranch: () => call(() => state.branch),
-      worktrees: () => call(() => [{ path: ROOT, branch: state.branch }]),
-      diff: (o) => call(() => ({ diff: patchFor(o.staged ? state.staged : state.unstaged), truncated: false }), 40),
-      stage: (o) => call(() => {
-        for (const path of o.paths) {
-          const info = state.unstaged.get(path);
-          if (info) state.staged.set(path, { ...info, status: info.status === "?" ? "A" : info.status });
-          state.unstaged.delete(path);
-          state.conflicts.delete(path);
-        }
-      }),
-      unstage: (o) => call(() => {
-        for (const path of o.paths) {
-          const info = state.staged.get(path);
-          if (info) state.unstaged.set(path, info);
-          state.staged.delete(path);
-        }
-      }),
-      discard: (o) => call(() => [...o.paths, ...o.untrackedPaths].forEach((p) => state.unstaged.delete(p))),
-      commit: (o) => call(() => {
-        if (o.stageAll) for (const [p, i] of state.unstaged) state.staged.set(p, i);
-        if (o.stageAll) state.unstaged.clear();
-        state.staged.clear();
-        state.ahead += 1;
-        commits.unshift({ ...commits[0], hash: `c0ffee${Date.now()}`, shortHash: "c0ffee1", subject: o.message, refs: [], parentHashes: [commits[0].hash] });
-        return { hash: "c0ffee" };
-      }, 120),
-      push: () => call(() => (state.ahead = 0), 300),
-      pull: () => call(() => (state.behind = 0), 300),
-      pr: {
-        info: () => call(() => (params.get("nopr") ? null : prs[0]), 200),
-        list: (o) => call(() => prs.filter((p) => o.filter === "all" || p.state.toLowerCase() === o.filter), 250),
-        merge: () => call(() => null, 300),
-        close: () => call(() => null),
-        diff: () => call(() => ({ diff: patchFor(state.unstaged) })),
-      },
-      branch: { create: async () => null, switchTo: async (o) => (state.branch = o.branch), delete: async () => null, deleteRemote: async () => null },
-    },
+    git: { worktree: { switchTo: async () => null } },
   };
   window.muxy = api;
   window.__mock = {
     state,
+    startedAt,
     calls,
+    log,
     opened,
     emit,
     seed: (n) => {

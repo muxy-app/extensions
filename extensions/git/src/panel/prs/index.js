@@ -111,6 +111,7 @@ export class PrsView {
         this.stopCreate();
         if (result?.created) {
           this.refreshAll();
+          this.ctl.scheduleStatus(0);
           void this.ctl.refreshHead();
         }
       },

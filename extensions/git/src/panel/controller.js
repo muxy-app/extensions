@@ -1,7 +1,7 @@
 import * as git from "@/core/git";
 import { isMissingRepo, statusKey } from "@/core/status";
 import { forgeFor } from "@/core/forge";
-import { alertError, errorMessage } from "@/shared/actions";
+import { alertError, attempt, errorMessage } from "@/shared/actions";
 import { isInside } from "@/shared/paths";
 import { getRoot, lastTerminalDir, terminalDir } from "@/core/target";
 import { createStore } from "@/panel/store";
@@ -23,6 +23,8 @@ const INITIAL = {
   headVersion: 0,
 };
 
+const upstreamOf = ({ hasUpstream, ahead, behind }) => ({ hasUpstream, ahead, behind });
+
 export class Controller {
   constructor() {
     this.store = createStore(INITIAL);
@@ -32,6 +34,10 @@ export class Controller {
     this.again = false;
     this.timer = null;
     this.headInFlight = null;
+    this.applied = null;
+    this.epoch = 0;
+    this.unsettled = 0;
+    this.missed = false;
     this.lastFetch = new Map();
     this.cache = new Map();
     this.disposers = [];
@@ -79,8 +85,9 @@ export class Controller {
     clearTimeout(this.timer);
     this.timer = null;
     let repo;
+    let early = null;
     try {
-      repo = await git.repoInfo({ follow: true });
+      repo = await git.repoInfo({ follow: true, onTarget: (dir) => (early = attempt(git.readStatus(dir))) });
     } catch (err) {
       if (generation !== this.generation) return;
       const message = errorMessage(err);
@@ -94,6 +101,7 @@ export class Controller {
       return;
     }
     const cached = this.cache.get(repo.root);
+    this.applied = null;
     this.key = cached ? statusKey(cached.status) : "";
     this.store.set({
       ...INITIAL,
@@ -107,29 +115,24 @@ export class Controller {
     void forgeFor(repo.root).then((forge) => {
       if (generation === this.generation) this.store.set({ forge: forge.kind });
     });
-    await this.refreshStatus({ fresh: false });
-    if (generation !== this.generation) return;
-    void this.refreshHead().then(() => this.maybeFetch());
-    void this.refreshStatus({ fresh: true });
+    void this.refreshOperation();
+    await this.refreshStatus(early);
+    if (generation === this.generation) void this.maybeFetch();
   }
 
-  async refreshStatus({ fresh = true } = {}) {
+  async refreshStatus(pending = null) {
     if (this.inFlight) {
       this.again = true;
       return;
     }
     this.inFlight = true;
-    const generation = this.generation;
-    let status = null;
-    let error = null;
-    try {
-      status = await git.readStatus();
-    } catch (err) {
-      error = err;
-    }
+    const { generation, epoch } = this;
+    const { value: status, error } = await (pending ?? attempt(git.readStatus()));
     if (generation !== this.generation) return;
     this.inFlight = false;
-    if (status) this.applyStatus(status);
+    if (this.unsettled) this.missed = true;
+    else if (epoch !== this.epoch) this.again = true;
+    else if (status) this.applyStatus(status);
     else if (!this.state.status) {
       const message = errorMessage(error);
       this.store.set({ phase: isMissingRepo(message) ? "no_repo" : "error", error: message });
@@ -141,11 +144,13 @@ export class Controller {
   }
 
   applyStatus(status) {
+    if (status === this.applied) return;
+    this.applied = status;
     const prev = this.state.status;
     const key = statusKey(status);
     if (key !== this.key) {
       this.key = key;
-      this.store.set({ status, phase: "ready", error: "" });
+      this.store.set({ status, upstream: upstreamOf(status), phase: "ready", error: "" });
       this.remember();
     } else if (this.state.phase !== "ready") {
       this.store.set({ phase: "ready", error: "" });
@@ -154,8 +159,19 @@ export class Controller {
   }
 
   patchStatus(status) {
+    this.epoch += 1;
+    this.unsettled += 1;
+    this.applied = null;
     this.key = statusKey(status);
     this.store.set({ status });
+  }
+
+  settle() {
+    this.epoch += 1;
+    this.unsettled -= 1;
+    if (this.unsettled || !this.missed) return;
+    this.missed = false;
+    this.scheduleStatus(0);
   }
 
   remember() {
@@ -176,18 +192,18 @@ export class Controller {
 
   refreshHead() {
     if (this.headInFlight) return this.headInFlight;
-    const generation = this.generation;
-    const gitDir = this.state.repo?.gitDir;
-    this.headInFlight = Promise.all([git.pendingOperation(gitDir), git.upstream()])
-      .then(([op, upstream]) => {
-        if (generation !== this.generation) return;
-        this.store.set({ op, upstream, headVersion: this.state.headVersion + 1 });
-        this.remember();
-      })
-      .finally(() => {
-        this.headInFlight = null;
-      });
+    this.headInFlight = this.refreshOperation(1).finally(() => {
+      this.headInFlight = null;
+    });
     return this.headInFlight;
+  }
+
+  async refreshOperation(bump = 0) {
+    const generation = this.generation;
+    const op = await git.pendingOperation(this.state.repo?.gitDir);
+    if (generation !== this.generation) return;
+    this.store.set({ op, headVersion: this.state.headVersion + bump });
+    this.remember();
   }
 
   onFileChanged(event) {

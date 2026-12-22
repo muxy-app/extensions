@@ -12,7 +12,8 @@ the Muxy scale (no Tailwind).
     `update(state, prev)`, `show()`, and `hide()`.
   - `ops/` holds user actions.
 - `panel/diff-viewer.html` → `src/diff/`: the Changes tab type. Openers reuse
-  one tab per kind through `src/shared/diff-tabs.js`.
+  one tab per kind through `src/shared/diff-tabs.js`. `viewer.js` holds the heavy
+  diff library, so import it lazily; `workers.js` starts its workers early.
 - `modal/create-pr.html` → `src/create-pr/`. The form is a component that is
   also mounted inline in the Pull Requests tab.
 - `modal/pr-browser.html` → `src/pr-browser/`: the `cmd+shift+y` browser. It
@@ -25,6 +26,8 @@ the Muxy scale (no Tailwind).
 - `src/shared/`: DOM helpers, icons, menu, virtual list, prefs, base CSS.
 - `scripts/`: palette `runScript` commands, synchronous, bundled by
   `scripts/build-scripts.mjs`. They may import only pure modules.
+- `scripts/lazy-regex-probe.mjs` and `src/diff/regex-engine.js`: build-time
+  workarounds for slow `v`-flag regexes in WebKit.
 - `dev/`: mock `window.muxy` and benchmarks (`dev/README.md`).
 - `tests/`: `npm test`.
 

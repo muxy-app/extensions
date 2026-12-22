@@ -2,6 +2,7 @@ import { fill, h } from "@/shared/dom";
 import { icon } from "@/shared/icons";
 import { openMenuBelow } from "@/shared/menu";
 import { errorMessage, openUrl } from "@/shared/actions";
+import { loadMarkdown } from "@/shared/markdown";
 import { renderPrDetail } from "@/shared/pr-detail";
 import { forgeFor } from "@/core/forge";
 import { mergeMethod, methodLabel, setMergeMethod } from "@/core/pr-flow";
@@ -9,6 +10,16 @@ import * as ops from "@/panel/ops/pr";
 import { CommentBox } from "@/panel/prs/comment-box";
 
 const detailCache = new Map();
+const requests = new Map();
+
+function requestDetails(root, number, key, fresh) {
+  if (!fresh && requests.has(key)) return requests.get(key);
+  const request = forgeFor(root)
+    .then((forge) => forge.api.details(number))
+    .finally(() => requests.get(key) === request && requests.delete(key));
+  requests.set(key, request);
+  return request;
+}
 
 export class PrDetail {
   constructor(ctl, { onChanged = () => {}, onLeave = () => {}, hideChanges = false } = {}) {
@@ -26,7 +37,7 @@ export class PrDetail {
     this.el = h("div", { class: "prd-host" });
   }
 
-  async open(pr, { fresh = false, preloaded = false } = {}) {
+  async open(pr, { fresh = false, preloaded = false, settle = 0 } = {}) {
     const id = ++this.loadId;
     const key = `${this.ctl.root}#${pr.number}`;
     if (preloaded) detailCache.set(key, pr);
@@ -36,9 +47,11 @@ export class PrDetail {
     if (this.checks.number !== pr.number) this.checks = { open: false, loading: false, items: [], number: pr.number };
     this.render();
     if (this.detail && !fresh) return;
+    void loadMarkdown();
+    if (settle) await new Promise((resolve) => setTimeout(resolve, settle));
+    if (id !== this.loadId) return;
     try {
-      const forge = await forgeFor(this.ctl.root);
-      const detail = await forge.api.details(pr.number);
+      const detail = await requestDetails(this.ctl.root, pr.number, key, fresh);
       if (id !== this.loadId) return;
       detail.checks = detail.checks?.status !== "none" ? detail.checks : pr.checks;
       this.detail = detail;
