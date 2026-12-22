@@ -12,8 +12,7 @@
 
 import { parse as parse_jsonc, printParseErrorCode } from "jsonc-parser";
 import { normalize_zip_path } from "./zip.js";
-
-export const THEME_FORMAT = 1;
+import { THEME_FORMAT } from "./format.js";
 
 export const COMPILE_LIMITS = {
   maxThemesPerPack: 32,

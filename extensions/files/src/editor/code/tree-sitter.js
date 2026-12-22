@@ -66,9 +66,11 @@ function load_grammar(name) {
     loaded.set(
       name,
       (async () => {
-        const { Parser, Language, Query } = await load_runtime();
         const grammar = GRAMMARS[name];
-        const language = await Language.load(grammar.wasm);
+        // Fetched alongside the runtime, which has to be ready to compile it.
+        const wasm = fetch(grammar.wasm).then((res) => res.arrayBuffer());
+        const [{ Parser, Language, Query }, bytes] = await Promise.all([load_runtime(), wasm]);
+        const language = await Language.load(new Uint8Array(bytes));
         return { Parser, language, query: new Query(language, grammar.highlights.join("\n")) };
       })(),
     );

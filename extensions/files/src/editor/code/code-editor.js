@@ -358,25 +358,29 @@ export class CodeEditor {
     const treeSitter = useTreeSitter
       ? import("./tree-sitter").then((m) => m.tree_sitter_for(this.filePath)).catch(() => null)
       : Promise.resolve(null);
-    const lang = await import("./languages").then((m) => m.language_for(this.filePath)).catch(() => null);
-    if (this.destroyed || loadId !== this.languageLoadId) return;
+    const load_language = () => import("./languages").then((m) => m.language_for(this.filePath)).catch(() => null);
 
-    const apply = (grammar) => {
+    const apply = (...extensions) => {
       if (this.destroyed || loadId !== this.languageLoadId) return;
-      const extensions = lang ? [lang] : [];
-      extensions.push(grammar ? tree_sitter_highlight(grammar) : muxy_highlight_style());
       this.view.dispatch({ effects: this.languageCompartment.reconfigure(extensions) });
     };
 
-    if (!useTreeSitter) return apply(null);
     // Give the grammar a moment so the file colors once; if it is still
     // compiling, color with Lezer now and switch when it is ready.
     const grace = new Promise((resolve) => setTimeout(() => resolve(undefined), TREE_SITTER_GRACE_MS));
-    const early = await Promise.race([treeSitter, grace]);
-    if (early !== undefined) return apply(early);
-    apply(null);
+    const early = useTreeSitter ? await Promise.race([treeSitter, grace]) : null;
+    if (early) {
+      // Color first. Loading the Lezer language and its first parse take as
+      // long again, and only folding and indentation wait for them.
+      const highlight = tree_sitter_highlight(early);
+      apply(highlight);
+      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+      return apply((await load_language()) ?? [], highlight);
+    }
+    const lang = (await load_language()) ?? [];
+    apply(lang, muxy_highlight_style());
     const grammar = await treeSitter;
-    if (grammar) apply(grammar);
+    if (grammar) apply(lang, tree_sitter_highlight(grammar));
   }
 
   async loadLinter() {

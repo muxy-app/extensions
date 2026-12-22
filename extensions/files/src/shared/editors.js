@@ -50,13 +50,13 @@ const RECENT_MS = 5000;
 /**
  * The absolute folder `muxy.files` paths are relative to. `exec` runs in the
  * view's project folder, so `pwd` answers it without extra permissions.
+ * `request` is a `pwd` call already made, to take over.
  */
-export function project_root({ fresh = false } = {}) {
+export function project_root({ fresh = false, request = null } = {}) {
   const remote = current_remote();
   if (remote) return Promise.resolve(remote.key);
   if (fresh || !rootPromise) {
-    rootPromise = muxy
-      .exec(["pwd"])
+    rootPromise = (request ?? muxy.exec(["pwd"]))
       .then((res) => (res?.exitCode === 0 ? strip_slash(res.stdout.trim()) || null : null))
       .catch(() => null);
   }

@@ -15,7 +15,10 @@ set_remote(muxy.data?.remote ?? null);
 if (root) {
   const path = muxy.data?.filePath || null;
   const kind = kind_of(path);
-  const firstRead = path && !is_binary_kind(kind) ? { path, promise: fs.read(path) } : null;
+  // panel/editor.html has usually asked for it already.
+  const early = window.__early;
+  const usable = early?.path === path && !early.outdated;
+  const firstRead = path && !is_binary_kind(kind) ? (usable ? early : { path, promise: fs.read(path) }) : null;
   // Swallow an early rejection here; the app reports it when it awaits the read.
   firstRead?.promise.catch(() => undefined);
   if (kind === "markdown") void import("./viewers/markdown-editor");
@@ -35,6 +38,8 @@ if (root) {
 
   const app = new EditorApp(root, { firstRead });
   app.start();
+  // The app has its own subscription now.
+  early?.stop();
   window.addEventListener(
     "pagehide",
     () => {

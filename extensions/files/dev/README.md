@@ -16,16 +16,33 @@ npm run dev
 ```
 
 Query parameters: `latency=<ms>` (default 2), `theme=light`,
-`surface=tab&file=<path>` for the editor, `pane=<id>` to simulate a second tab.
+`surface=tab&file=<path>` for the editor, `pane=<id>` to simulate a second tab,
+`title=<text>` and `cwd=<folder>` for the focused terminal's title and folder.
 
 `window.__mock` exposes the in-memory files (`files`, `dirs`), `emit(name,
 payload)`, `changed(rel)`, `flood(count)` (an `npm install`-style burst of
-`file.changed` events), `setData(data)`, `focus(bool)`, and `opened` (tabs the
-page asked to open).
+`file.changed` events), `setData(data)`, `focus(bool)`, `opened` (tabs the
+page asked to open), and `calls` and `pending` (host calls made and under way).
+
+These pages don't have the inline scripts of `panel/*.html`, which start the
+first host calls early. `bench-run.mjs` below opens the real pages.
 
 ## Benchmarks
 
-Benchmark production bundles, not the dev server:
+Benchmark production bundles, not the dev server. `bench-run.mjs` opens the real
+pages in WebKit, each time in a fresh context with uncached assets as in Muxy,
+and prints medians. Given several builds, it takes turns between them:
+
+```bash
+npm run build
+# Playwright is not a dependency: point PLAYWRIGHT at a copy that has WebKit.
+PLAYWRIGHT=<path> node dev/bench-run.mjs dist,<other dist> 15 "^open panel"
+```
+
+The last argument is a filter: `open …` measures opening a page, `do …` an
+interaction. Times are milliseconds from document start.
+
+To measure by hand instead:
 
 ```bash
 npm run bench:build                     # -> bench-dist/
@@ -42,6 +59,9 @@ Then, in the page's console (or `agent-browser eval`):
 | `__bench.scroll()` | frame times scrolling the whole tree |
 | `__bench.flood(2000)` | main-thread cost of a `file.changed` burst |
 | `__bench.type()` | keystroke-to-frame latency in the editor |
+| `__bench.openFile("README.md")` | click on a file to the host being asked for its tab |
+| `__bench.switchFiles([…])` | showing other files in the same editor tab |
+| `__bench.milestones()` | steps of opening the page: first row, line, colors |
 
 To benchmark with every folder open, seed the panel's memory and reload:
 

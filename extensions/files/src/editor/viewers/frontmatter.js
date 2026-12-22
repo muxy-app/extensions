@@ -1,6 +1,17 @@
-import { parse as parseYaml } from "yaml";
-
 const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
+
+let parseYaml = null;
+
+/**
+ * Loads the YAML parser when `source` has frontmatter to read with it. Returns
+ * null when `split_frontmatter` can run right away, as for most files.
+ */
+export function load_frontmatter_parser(source) {
+  if (parseYaml || !FRONTMATTER_RE.test(source)) return null;
+  return import("yaml").then((m) => {
+    parseYaml = m.parse;
+  });
+}
 
 function format_value(value) {
   if (value == null) return "";

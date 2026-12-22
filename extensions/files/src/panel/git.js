@@ -72,7 +72,8 @@ export class GitStatus {
     }, delay);
   }
 
-  async refresh() {
+  /** Reads the status again, or takes over a `status` request already made. */
+  async refresh(status = null) {
     if (this.inFlight) {
       this.again = true;
       return;
@@ -82,7 +83,7 @@ export class GitStatus {
     let index = EMPTY;
     let available = false;
     try {
-      index = build_git_index(await fs.gitStatus());
+      index = build_git_index(await (status ?? fs.gitStatus()));
       available = true;
     } catch {}
     this.inFlight = false;

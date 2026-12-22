@@ -1,3 +1,4 @@
+import { take_early } from "@/panel/startup";
 import { TreeModel, entry_from_host } from "@/panel/model";
 import { GitStatus } from "@/panel/git";
 import { VirtualList } from "@/panel/virtual-list";
@@ -10,6 +11,7 @@ import {
   changed_rel,
   depth_of,
   dir_path,
+  in_tree_order,
   is_within,
   parent_of,
   split_name,
@@ -17,7 +19,7 @@ import {
   terminal_dir,
 } from "@/shared/paths";
 import { stroke_icon } from "@/shared/icons";
-import { current_remote, detect_remote, fs, set_remote, shq } from "@/shared/remote";
+import { current_remote, detect_remote, fs, list_panes, set_remote, shq } from "@/shared/remote";
 import {
   STROKE,
   active_theme_id,
@@ -44,6 +46,7 @@ const REMOTE_REFRESH_MS = 6000;
 const SPRING_LOAD_MS = 650;
 const TYPEAHEAD_RESET_MS = 700;
 const FOLLOW_SETTING = "followTerminal";
+const SPLIT_SETTINGS = ["openInSplit", "splitBelow"];
 const FOLLOW_DELAY_MS = 60;
 
 const GIT_LABEL = { M: "Modified", R: "Renamed", A: "Added", "?": "Untracked", D: "Deleted" };
@@ -113,6 +116,8 @@ export class FilesPanel {
     this.pausedKey = null;
     this.followTimer = 0;
     this.followToken = 0;
+    this.followMissed = false;
+    this.splitEdge = null;
     this.iconTheme = active_theme_id();
     this.iconResolver = null;
     this.iconUris = new Map();
@@ -127,6 +132,7 @@ export class FilesPanel {
 
     this.pendingDirs = new Set();
     this.pendingAll = false;
+    this.missedChanges = [];
     this.flushTimer = 0;
     this.memoryTimer = 0;
     this.rowsFrame = 0;
@@ -203,6 +209,7 @@ export class FilesPanel {
       });
     }
     sub("settings.changed", (payload) => {
+      if (SPLIT_SETTINGS.includes(payload?.key)) this.splitEdge = null;
       if (payload?.key !== FOLLOW_SETTING) return;
       void this.readFollowSetting().then(() => this.status === "ready" && this.syncFollow());
     });
@@ -218,7 +225,8 @@ export class FilesPanel {
     );
 
     void this.applyIconTheme(this.iconTheme);
-    void this.followRemote({ force: true });
+    // Last: the subscriptions above take over from the ones the page made.
+    void this.followRemote({ force: true, early: take_early() });
   }
 
   dispose() {
@@ -248,7 +256,7 @@ export class FilesPanel {
    * Points the tree at where the focused terminal is: the project folder, or
    * the folder it has reached over SSH. Reloads only when that changed.
    */
-  async followRemote({ force = false } = {}) {
+  async followRemote({ force = false, early = null } = {}) {
     if (this.probing) {
       this.probeAgain = this.probeAgain || force;
       return;
@@ -256,8 +264,9 @@ export class FilesPanel {
     this.probing = true;
     let remote = null;
     let problem = null;
+    const panes = early?.panes ?? list_panes();
     try {
-      remote = await detect_remote();
+      remote = await detect_remote(panes, early?.hostname);
     } catch (err) {
       problem = err;
     }
@@ -271,7 +280,8 @@ export class FilesPanel {
       this.remoteKey = key;
       this.remote = remote;
       set_remote(remote);
-      await this.reload();
+      // The early listing and status are the project's own, not the SSH host's.
+      await this.reload({ panes, early: remote ? null : early });
       if (problem) {
         this.status = "error";
         this.error = error_message(problem);
@@ -287,7 +297,7 @@ export class FilesPanel {
   }
 
   /** Loads the current project from scratch (start, project or worktree switch). */
-  async reload() {
+  async reload({ panes = null, early = null } = {}) {
     const generation = ++this.generation;
     close_menu();
     this.cancelEdit();
@@ -297,6 +307,7 @@ export class FilesPanel {
     this.stale.clear();
     this.pendingDirs.clear();
     this.pendingAll = false;
+    this.missedChanges = [];
     this.selection = new Set();
     this.cursor = this.anchor = null;
     this.filterCollapsed.clear();
@@ -308,13 +319,20 @@ export class FilesPanel {
     this.followKey = this.pausedKey = null;
     this.refreshRows();
 
-    const rootPromise = project_root({ fresh: true });
-    const followSetting = this.readFollowSetting();
-    const listing = this.list_dir("").then(
+    const rootPromise = project_root({ fresh: true, request: early?.root });
+    const followSetting = this.readFollowSetting(early?.follow);
+    const listing = this.list_dir("", early?.listing).then(
       (entries) => ({ entries }),
       (error) => ({ error }),
     );
-    void this.git.refresh();
+    void this.git.refresh(early?.git);
+    const listed = panes ?? list_panes();
+    // Listings beyond the root need only its path, so they don't wait for it.
+    const memory = rootPromise.then((root) => (generation === this.generation ? this.loadRemembered(root) : null));
+    void Promise.all([rootPromise, followSetting, listed]).then(([root, , found]) => {
+      const dir = this.follow && !this.remote ? terminal_dir(found, root)?.dir : null;
+      if (dir && generation === this.generation) void this.load(dir);
+    }, () => undefined);
 
     const root = await rootPromise;
     const result = await listing;
@@ -328,30 +346,47 @@ export class FilesPanel {
     }
     this.model.setChildren("", result.entries);
     await followSetting;
-    await this.syncFollow({ render: false });
+    await this.syncFollow({ render: false, panes: listed });
     if (generation !== this.generation) return;
     this.status = "ready";
     this.refreshRows();
     this.focusTree({ initial: true });
+    if (this.followMissed) this.scheduleFollow();
+    void this.readSplitEdge();
 
-    await this.restoreMemory(generation);
+    const remembered = await memory;
     if (generation !== this.generation) return;
+    await this.restoreMemory(generation, remembered);
+    if (generation !== this.generation) return;
+    for (const payload of this.missedChanges.splice(0)) this.onFileChanged(payload);
     if (this.filter) await this.loadChanged();
     this.onActiveEditor({ center: true });
   }
 
-  async restoreMemory(generation) {
-    const memory = this.root ? read_json(MEMORY_PREFIX + this.root) : null;
+  /** Starts listing the folders that were open in the project at `root`. */
+  loadRemembered(root) {
+    const memory = root ? read_json(MEMORY_PREFIX + root) : null;
     const expanded = Array.isArray(memory?.expanded) ? memory.expanded.filter((p) => typeof p === "string" && p.endsWith("/")) : [];
     // Every folder that will be on screen is listed at once (bounded by the
     // limiter) instead of level by level, so restoring costs ~one round trip.
     // Open folders inside collapsed ones load when they come into view.
     const remembered = new Set(expanded);
-    const visible = expanded.filter((dir) => ancestors_of(dir).every((a) => remembered.has(a)));
-    const loaded = await Promise.all(visible.map((dir) => this.load(dir).then(() => this.model.isLoaded(dir))));
+    // From the top of the tree down, so the first screen fills in first.
+    const visible = in_tree_order(expanded.filter((dir) => ancestors_of(dir).every((a) => remembered.has(a))));
+    const loads = Promise.all(visible.map((dir) => this.load(dir).then((changed) => {
+      if (changed && this.model.expanded.has(dir)) this.requestRows();
+      return this.model.isLoaded(dir);
+    })));
+    return { memory, expanded, visible, loads };
+  }
+
+  async restoreMemory(generation, { memory, expanded, visible, loads }) {
+    for (const dir of expanded) this.model.expanded.add(dir);
+    this.refreshRows();
+    const loaded = await loads;
     if (generation !== this.generation) return;
-    const gone = new Set(visible.filter((_, i) => !loaded[i]));
-    for (const dir of expanded) if (!gone.has(dir)) this.model.expanded.add(dir);
+    // Collapsed again while they were loading, they stay out of `expanded`.
+    visible.forEach((dir, i) => loaded[i] || this.model.expanded.delete(dir));
     const selected = typeof memory?.selected === "string" ? memory.selected : null;
     if (selected && !this.cursor) {
       this.cursor = this.anchor = selected;
@@ -374,10 +409,11 @@ export class FilesPanel {
 
   // ---- Loading -----------------------------------------------------------------
 
-  list_dir(dir) {
+  /** Lists `dir`, or takes over a `request` for it that was already made. */
+  list_dir(dir, request = null) {
     let pending = this.loads.get(dir);
     if (!pending) {
-      pending = this.limit(() => fs.list(strip_slash(dir)))
+      pending = this.limit(() => request ?? fs.list(strip_slash(dir)))
         .then((items) => items.map((item) => entry_from_host(item, dir)))
         .finally(() => this.loads.delete(dir));
       this.loads.set(dir, pending);
@@ -418,6 +454,16 @@ export class FilesPanel {
     await this.load(dir);
   }
 
+  /**
+   * Lists a closed folder the pointer is over, ahead of the click. A local
+   * listing is kept: file events mark it stale like any other closed folder's.
+   * Nothing watches a remote one, so it only helps a click while it is running.
+   */
+  listAhead(dir) {
+    if (this.remote) void this.list_dir(dir).catch(() => {});
+    else void this.load(dir).then(() => this.model.get(dir) || this.requestRows());
+  }
+
   /** Lists every folder holding a changed file, for the changed-files view. */
   async loadChanged() {
     const dirs = new Set([""]);
@@ -428,9 +474,9 @@ export class FilesPanel {
 
   // ---- Following the terminal ------------------------------------------------------
 
-  async readFollowSetting() {
+  async readFollowSetting(request = null) {
     try {
-      this.follow = Boolean(await muxy.settings?.get?.(FOLLOW_SETTING));
+      this.follow = Boolean(await (request ?? muxy.settings?.get?.(FOLLOW_SETTING)));
     } catch {
       this.follow = false;
     }
@@ -443,7 +489,9 @@ export class FilesPanel {
 
   /** Coalesces the tab and pane events that arrive together into one check. */
   scheduleFollow() {
-    if (!this.follow || this.status !== "ready") return;
+    // While loading, the terminal is only looked up once: check again after.
+    this.followMissed = this.status !== "ready";
+    if (!this.follow || this.followMissed) return;
     clearTimeout(this.followTimer);
     this.followTimer = setTimeout(() => void this.syncFollow(), FOLLOW_DELAY_MS);
   }
@@ -453,19 +501,14 @@ export class FilesPanel {
    * when following is off, paused, or the terminal is outside the project.
    * With no terminal focused (an editor tab is active), the tree stays put.
    */
-  async syncFollow({ render = true } = {}) {
+  async syncFollow({ render = true, panes: listed = null } = {}) {
     const token = ++this.followToken;
     const generation = this.generation;
     const stale = () => token !== this.followToken || generation !== this.generation;
     let target = { key: null, dir: "" };
     // Following the terminal works on local folders only; a remote tree shows its own folder.
     if (this.follow && this.root && !this.remote) {
-      let panes = null;
-      try {
-        panes = await muxy.panes.list();
-      } catch {
-        panes = null;
-      }
+      const panes = await (listed ?? list_panes());
       if (stale()) return;
       const found = terminal_dir(panes, this.root);
       if (!found) return;
@@ -508,13 +551,7 @@ export class FilesPanel {
       toast("Locate isn’t available for a remote server.", "info", "Locate");
       return;
     }
-    let panes = null;
-    try {
-      panes = await muxy.panes.list();
-    } catch {
-      panes = null;
-    }
-    const found = terminal_dir(panes, this.root);
+    const found = terminal_dir(await list_panes(), this.root);
     if (!found) {
       toast("Focus a terminal to locate its folder.", "info", "Locate");
       return;
@@ -566,6 +603,8 @@ export class FilesPanel {
   // ---- File and git events -------------------------------------------------------
 
   onFileChanged(payload) {
+    // Folders are being listed already: look at this again once they are in.
+    if (this.status === "loading") this.missedChanges.push(payload);
     if (!this.root || this.status !== "ready" || this.remote) return;
     const rel = changed_rel(payload, this.root);
     if (rel === null) return;
@@ -1003,8 +1042,7 @@ export class FilesPanel {
 
     this.scroller.addEventListener("pointerover", (event) => {
       const entry = this.rowFromEvent(event);
-      // Hovering a closed folder lists it ahead of the click.
-      if (entry?.dir && !entry.draft && !this.model.isLoaded(entry.path)) void this.list_dir(entry.path).catch(() => {});
+      if (entry?.dir && !entry.draft && !this.model.isLoaded(entry.path)) this.listAhead(entry.path);
     });
 
     this.scroller.addEventListener("contextmenu", (event) => {
@@ -1047,16 +1085,26 @@ export class FilesPanel {
     else void this.openFile(entry.path);
   }
 
+  /**
+   * The edge files open at in a split pane, or null to open them in a tab.
+   * Kept until a setting changes, so opening a file doesn't wait for it.
+   */
+  readSplitEdge() {
+    const get = async (key) => {
+      try {
+        return Boolean(await muxy.settings?.get?.(key));
+      } catch {
+        return false;
+      }
+    };
+    this.splitEdge ??= Promise.all(SPLIT_SETTINGS.map(get)).then(([split, below]) => (split ? (below ? "down" : "right") : null));
+    return this.splitEdge;
+  }
+
   async openFile(path) {
     try {
-      const get = async (key) => {
-        try {
-          return Boolean(await muxy.settings?.get?.(key));
-        } catch {
-          return false;
-        }
-      };
-      if (await get("openInSplit")) await open_file_beside(path, (await get("splitBelow")) ? "down" : "right");
+      const edge = await this.readSplitEdge();
+      if (edge) await open_file_beside(path, edge);
       else await open_file(path);
     } catch (err) {
       toast(error_message(err), "error", "Open file");

@@ -7,9 +7,14 @@
   const ROOT = "/Users/dev/project";
   const params = new URLSearchParams(location.search);
   const LATENCY = Number(params.get("latency") ?? 2);
+  // Host calls made so far, for `__mock.calls`.
+  const calls = [];
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  let pending = 0;
   const call = async (fn, ms = LATENCY) => {
+    pending += 1;
     await sleep(ms);
+    pending -= 1;
     return fn();
   };
 
@@ -188,6 +193,12 @@
   addFile("package.json", '{\n  "name": "project",\n  "version": "1.0.0"\n}\n');
   addFile(".gitignore", "node_modules\ndist\n");
   addFile("dist/bundle.js", "/* built */\n");
+  addFile("notes.txt", Array.from({ length: 400 }, (_, i) => `Line ${i + 1} of some plain notes.`).join("\n") + "\n");
+  addFile("src/tool.ts", jsSource(600, "ts"));
+  addFile("src/native.cpp", Array.from({ length: 600 }, (_, i) => `static int fn_${i}(const char *name) { return ${i}; } // note`).join("\n") + "\n");
+  addFile("src/data.json", JSON.stringify(Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`key_${i}`, { id: i, on: true }])), null, 2) + "\n");
+  addFile("src/huge.js", jsSource(20000, "huge"));
+  addFile("docs/long.md", Array.from({ length: 300 }, (_, i) => `## Part ${i}\n\nSome **bold** text with \`code\` and a [link](https://muxy.app).\n\n- one\n- two\n\n\`\`\`js\nconst part = ${i};\n\`\`\`\n`).join("\n"));
 
   // HEAD versions: scatter edits at the top and bottom of big.js so the
   // changed region spans the whole file (the git gutter's worst case).
@@ -260,8 +271,19 @@
   const theme = dark
     ? { colorScheme: "dark", background: "#1e1e1e", foreground: "#e6e6e6", foregroundMuted: "#9a9a9a", surface: "#2a2a2a", surfaceSolid: "#2a2a2a", border: "#3a3a3a", hover: "#333333", accent: "#4c8dff", accentForeground: "#ffffff", accentSoft: "rgba(76,141,255,0.18)", diffAdd: "#3fb950", diffRemove: "#f85149", diffHunk: "#a371f7", topbarHeight: "36px" }
     : { colorScheme: "light", background: "#ffffff", foreground: "#1d1d1f", foregroundMuted: "#6e6e73", surface: "#f2f2f4", surfaceSolid: "#f2f2f4", border: "#dcdce0", hover: "#e8e8ec", accent: "#0a66ff", accentForeground: "#ffffff", accentSoft: "rgba(10,102,255,0.14)", diffAdd: "#1a7f37", diffRemove: "#cf222e", diffHunk: "#8250df", topbarHeight: "36px" };
-  for (const [key, value] of Object.entries(theme)) {
-    document.documentElement.style.setProperty(`--muxy-${key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`, value);
+  const applyTheme = () => {
+    for (const [key, value] of Object.entries(theme)) {
+      document.documentElement.style.setProperty(`--muxy-${key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`, value);
+    }
+  };
+  // Injected at document start there is no <html> element yet.
+  if (document.documentElement) applyTheme();
+  else {
+    new MutationObserver((_, observer) => {
+      if (!document.documentElement) return;
+      observer.disconnect();
+      applyTheme();
+    }).observe(document, { childList: true });
   }
 
   const storage = new Map();
@@ -301,7 +323,8 @@
       emit: () => Promise.reject(new Error("no background script")),
     },
     files: {
-      list: (path) => call(() => listDir(path)),
+      // The host runs `git check-ignore` for every listing.
+      list: (path) => call(() => listDir(path), LATENCY + 8),
       read: (path) =>
         call(() => {
           const rel = strip(path);
@@ -376,6 +399,7 @@
     exec: (argv) =>
       call(() => {
         const args = Array.isArray(argv) ? argv : [];
+        if (args[0] === "hostname") return { stdout: "devbox\n", stderr: "", exitCode: 0 };
         if (args[0] === "pwd") return { stdout: `${ROOT}\n`, stderr: "", exitCode: 0 };
         // Binary files are stored as byte strings; see read_binary_base64.
         if (args[0] === "base64") {
@@ -405,6 +429,16 @@
       setIcon: () => call(() => undefined),
     },
     worktrees: { list: denied("worktrees:read") },
+    // One focused local terminal. `?title=user@host:~/x` gives it a prompt-style
+    // title (SSH detection then runs `hostname`), `?cwd=src` moves it.
+    panes: {
+      list: () =>
+        call(() => {
+          const cwd = params.get("cwd");
+          return [{ id: "term-1", title: params.get("title") ?? "zsh", isFocused: true, workingDirectory: cwd ? `${ROOT}/${cwd}` : ROOT }];
+        }),
+    },
+    settings: { get: (key) => call(() => key === "followTerminal") },
     storage: {
       get: (key) => call(() => (storage.has(key) ? structuredClone(storage.get(key)) : null)),
       set: (key, value) => call(() => void storage.set(key, structuredClone(value))),
@@ -424,8 +458,21 @@
     panels: { close: () => Promise.resolve() },
   };
 
+  for (const [area, api] of Object.entries(window.muxy)) {
+    if (!["files", "git", "panes", "settings", "storage", "tabs"].includes(area)) continue;
+    for (const [name, fn] of Object.entries(api)) {
+      api[name] = (...args) => (calls.push({ call: `${area}.${name}`, arg: args[0], at: performance.now() }), fn(...args));
+    }
+  }
+  const exec = window.muxy.exec;
+  window.muxy.exec = (argv, ...rest) => (calls.push({ call: "exec", arg: argv, at: performance.now() }), exec(argv, ...rest));
+
   // ---- Test hooks ----------------------------------------------------------
   window.__mock = {
+    calls,
+    get pending() {
+      return pending;
+    },
     ROOT,
     files,
     dirs,

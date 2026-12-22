@@ -306,10 +306,10 @@ export function parse_ssh_command(command) {
 const short = (host) => String(host).toLowerCase().split(".")[0];
 
 let localHost = null;
-async function local_host() {
+async function local_host(request) {
   if (localHost === null) {
     try {
-      const res = await muxy.exec(["hostname", "-s"]);
+      const res = (await request) ?? (await muxy.exec(["hostname", "-s"]));
       localHost = res.exitCode === 0 ? short(res.stdout.trim()) : "";
     } catch {
       localHost = "";
@@ -393,23 +393,29 @@ async function resolve_root(session, wanted) {
   return res.stdout.trim();
 }
 
+/** The open terminal panes, or null when the host can't list them. */
+export async function list_panes() {
+  try {
+    return await muxy.panes.list();
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The remote the focused terminal is in, as `{ dest, opts, root, key }`, or
  * null when it is a local terminal. Throws when an SSH terminal is found but
  * the folder can't be reached non-interactively (so the caller can say why).
+ * `listed` (from `list_panes()`) and `hostname` (from `hostname -s`) are calls
+ * already made, to take over.
  */
-export async function detect_remote() {
-  let panes;
-  try {
-    panes = await muxy.panes.list();
-  } catch {
-    return null;
-  }
-  const pane = panes.find((p) => p.isFocused) ?? null;
+export async function detect_remote(listed = null, hostname = null) {
+  const panes = await (listed ?? list_panes());
+  const pane = panes?.find((p) => p.isFocused) ?? null;
   if (!pane) return null;
   const parsed = parse_prompt(pane.title);
   if (!parsed) return null;
-  if (short(parsed.host) === (await local_host())) return null;
+  if (short(parsed.host) === (await local_host(hostname))) return null;
   const session = await match_session(await ssh_sessions(), parsed.host);
   if (!session) return null;
   const wanted = await pane_path(pane, parsed);
