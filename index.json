@@ -400,7 +400,7 @@
         "explorer"
       ],
       "official": true,
-      "downloads": 438,
+      "downloads": 439,
       "published_at": "2026-12-06T11:15:03Z",
       "sha256": "9e8142a66ce4ca27244a6f374779c89b4980db937d13fbc0f628197dc4bbd15e",
       "size": 28147482,
@@ -451,7 +451,7 @@
     {
       "name": "git",
       "description": "Official Git extension for Muxy — GitHub, Forgejo, and Gitea",
-      "version": "2.3.0",
+      "version": "2.3.1",
       "permissions": [
         "commands:exec",
         "panes:read",
@@ -480,15 +480,15 @@
         "source-control"
       ],
       "official": true,
-      "downloads": 359,
-      "published_at": "2026-12-21T23:11:23Z",
-      "sha256": "4097a840ab00b7e95b555cac745489493c58cc9efeb81e19e986623baa037a66",
-      "size": 12095672,
-      "download_url": "https://github.com/muxy-app/extensions/releases/download/git%402.3.0/git-2.3.0.zip",
-      "icon_url": "https://github.com/muxy-app/extensions/releases/download/git%402.3.0/icon.svg",
+      "downloads": 363,
+      "published_at": "2026-12-22T01:26:02Z",
+      "sha256": "2fd00ae84c3416bc730322a337165e6757ccbf1d64368f03355783f4f7a8a834",
+      "size": 12099808,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/git%402.3.1/git-2.3.1.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/git%402.3.1/icon.svg",
       "screenshot_urls": [
-        "https://github.com/muxy-app/extensions/releases/download/git%402.3.0/screenshot-1.png",
-        "https://github.com/muxy-app/extensions/releases/download/git%402.3.0/screenshot-2.png"
+        "https://github.com/muxy-app/extensions/releases/download/git%402.3.1/screenshot-1.png",
+        "https://github.com/muxy-app/extensions/releases/download/git%402.3.1/screenshot-2.png"
       ]
     },
     {
