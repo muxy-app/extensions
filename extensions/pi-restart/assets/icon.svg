@@ -9,6 +9,8 @@
   <rect x="86" y="112" width="340" height="252" rx="28" fill="#0b1220" stroke="#99f6e4" stroke-opacity="0.35" stroke-width="8"/>
   <path d="M138 176l44 34-44 34" fill="none" stroke="#5eead4" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M214 254h76" stroke="#e2e8f0" stroke-width="24" stroke-linecap="round"/>
-  <path d="M392 398a88 88 0 1 1-26-62" fill="none" stroke="#f8fafc" stroke-width="26" stroke-linecap="round"/>
-  <path d="M374 292l14 50-50-8z" fill="#f8fafc"/>
+  <g transform="translate(170 100) scale(0.72)">
+    <path d="M392 398a88 88 0 1 1-26-62" fill="none" stroke="#f8fafc" stroke-width="34" stroke-linecap="round"/>
+    <path d="M374 292l14 50-50-8z" fill="#f8fafc"/>
+  </g>
 </svg>
