@@ -2,6 +2,8 @@
 
 Restart [pi](https://pi.dev) in every idle Muxy terminal tab at once.
 
+![pi-restart command picker](assets/screenshot-1.png)
+
 Press **⌘⌥R** (or run **pi: Restart idle tabs** from the command palette), confirm, and the extension:
 
 - finds every live Muxy session,
