@@ -1,14 +1,14 @@
 import { h, setText, toggle, fill } from "@/shared/dom";
 import { icon } from "@/shared/icons";
-import { alertError, confirmAction, errorMessage, openInEditor, setDialogAnchor } from "@/shared/actions";
+import { alertError, attempt, confirmAction, errorMessage, openInEditor, setDialogAnchor } from "@/shared/actions";
 import { readJson, readString, removeKey, writeJson, writeString } from "@/shared/prefs";
 import { isInside } from "@/shared/paths";
 import { REQUEST_KEY, STATE_PREFIX, TAB_PREFIX, diffKind, forgetTab, registeredTabs, sendToTab, takePending } from "@/shared/diff-tabs";
 import * as git from "@/core/git";
+import { getRoot } from "@/core/target";
 import { PrDetail } from "@/panel/prs/detail";
-import { splitCombined } from "@/diff/patch";
+import { samePatches, splitCombined } from "@/diff/patch";
 import { loadSource } from "@/diff/sources";
-import { DiffViewer, parseGroup } from "@/diff/viewer";
 import { FileRail } from "@/diff/file-rail";
 import { renderInfo } from "@/diff/info";
 
@@ -35,6 +35,9 @@ export class DiffApp {
     this.items = [];
     this.infoExpanded = readString(`${PREF}info`, "1") === "1";
     this.zoom = Number(readString(`${PREF}zoom`, "1")) || 1;
+    this.style = readString(`${PREF}style`, "split");
+    this.wrap = readString(`${PREF}wrap`, "1") === "1";
+    this.viewer = null;
     this.build();
   }
 
@@ -62,13 +65,13 @@ export class DiffApp {
       h("span", { class: "topbar-divider" }),
       this.styleButton,
       this.wrapButton,
-      toolButton("collapse", "Collapse All Files", () => this.viewer.setAllCollapsed(true)),
-      toolButton("expand", "Expand All Files", () => this.viewer.setAllCollapsed(false)),
+      toolButton("collapse", "Collapse All Files", () => this.viewer?.setAllCollapsed(true)),
+      toolButton("expand", "Expand All Files", () => this.viewer?.setAllCollapsed(false)),
       h("span", { class: "topbar-divider" }),
       toolButton("refresh", "Refresh", () => void this.load()),
     );
     this.rail = new FileRail({
-      onSelect: (id) => this.viewer.reveal(id),
+      onSelect: (id) => this.viewer?.reveal(id),
       actionsFor: (item) => this.actionsFor(item),
       onAction: (action, item) => void this.fileAction(action, item),
     });
@@ -84,15 +87,24 @@ export class DiffApp {
       h("section", { class: "diff-content" }, this.infoHost, this.notes, h("div", { class: "viewer-wrap" }, this.viewerHost, this.overlay)),
     );
     this.root.appendChild(h("div", { class: "diff-app" }, this.topbar, this.main));
-    this.viewer = new DiffViewer(this.viewerHost, {
-      onActive: (id) => this.rail.setActive(id),
-      onHeaderAction: (action, item) => void this.fileAction(action, item),
-      headerActions: (item) => this.headerActions(item),
-    });
-    this.viewer.configure({ style: readString(`${PREF}style`, "split"), wrap: readString(`${PREF}wrap`, "1") === "1", zoom: this.zoom });
     this.applyRailWidth(Number(readString(`${PREF}rail`, "260")) || 260);
     this.syncToolbar();
     this.bindResize();
+  }
+
+  mountViewer() {
+    this.mounting ??= import("@/diff/viewer").then(({ DiffViewer, parseGroup }) => {
+      this.parseGroup = parseGroup;
+      this.viewer = new DiffViewer(this.viewerHost, {
+        onActive: (id) => this.rail.setActive(id),
+        onHeaderAction: (action, item) => void this.fileAction(action, item),
+        headerActions: (item) => this.headerActions(item),
+        style: this.style,
+        wrap: this.wrap,
+        zoom: this.zoom,
+      });
+    });
+    return this.mounting;
   }
 
   async start() {
@@ -101,7 +113,7 @@ export class DiffApp {
     window.addEventListener("keydown", (event) => this.onKey(event));
     document.addEventListener("visibilitychange", () => this.onVisible());
     muxy.onFocus?.((focused) => focused && this.onVisible());
-    muxy.onThemeChange?.(() => this.viewer.themeChanged());
+    muxy.onThemeChange?.(() => this.viewer?.themeChanged());
     muxy.onDataChange?.((data) => this.apply({ ...(data ?? {}) }, false));
     muxy.events.subscribe("file.changed", (event) => this.onFileChanged(event));
     muxy.lifecycle.onBeforeClose(() => {
@@ -109,11 +121,19 @@ export class DiffApp {
       removeKey(STATE_PREFIX + this.tab);
       return false;
     });
-    const info = await git.repoInfo().catch(() => null);
+    let early = null;
+    const { data } = this;
+    const onTarget = (dir) => {
+      if (dir === getRoot()) early = attempt(loadSource(dir, data));
+      void this.mountViewer();
+    };
+    this.showLoading();
+    const info = await git.repoInfo({ onTarget }).catch(() => null);
     this.repoRoot = info?.root ?? "";
+    if (!info || data !== this.data) early = null;
     if (await this.handoff()) return;
     this.register();
-    await this.load();
+    await this.load(early);
     const pending = takePending(this.repoRoot, diffKind(this.data));
     if (pending) this.apply(pending, true);
   }
@@ -152,19 +172,18 @@ export class DiffApp {
     const sameSource = JSON.stringify({ ...this.data, focus: null }) === JSON.stringify({ ...data, focus: null });
     this.data = data;
     if (fromRequest) this.register();
-    if (sameSource && !this.dirty && Date.now() - this.loadedAt < 60000 && this.items.length) this.focusRequested();
-    else void this.load();
+    const loaded = sameSource && this.items.length > 0;
+    if (loaded) this.focusRequested();
+    if (!loaded || this.dirty || Date.now() - this.loadedAt >= 60000) void this.load();
   }
 
-  async load() {
+  async load(early = null) {
     const id = ++this.loadId;
     this.dirty = false;
-    if (!this.items.length) this.showOverlay(h("div", { class: "placeholder" }, icon("loader", 16, "spin")));
-    let source;
-    try {
-      source = await loadSource(this.repoRoot, this.data);
-    } catch (err) {
-      if (id !== this.loadId) return;
+    if (!this.items.length) this.showLoading();
+    const [{ value: source, error: err }] = await Promise.all([early ?? attempt(loadSource(this.repoRoot, this.data)), this.mountViewer()]);
+    if (id !== this.loadId) return;
+    if (!source) {
       this.source = null;
       this.items = [];
       this.viewer.setItems([]);
@@ -173,26 +192,34 @@ export class DiffApp {
       this.showOverlay(this.placeholder("Couldn't load the changes", errorMessage(err), true));
       return;
     }
-    if (id !== this.loadId) return;
     this.loadedAt = Date.now();
+    const unchanged = samePatches(source, this.source);
     this.source = source;
+    if (!unchanged) this.renderItems(source);
+    this.renderInfo();
+    this.renderSummary(source);
+    this.focusRequested();
+  }
+
+  renderItems(source) {
     const notes = [...source.notes];
     const groups = source.groups.map((group) => {
       const { patch, combined } = splitCombined(group.patch);
       if (combined.length && source.status === undefined) notes.push(`${combined.length} combined diff${combined.length === 1 ? "" : "s"} skipped.`);
-      return { ...group, items: parseGroup({ ...group, patch }) };
+      return { ...group, items: this.parseGroup({ ...group, patch }) };
     });
     this.items = groups.flatMap((group) => group.items);
     this.viewer.setItems(this.items);
     this.rail.setGroups(groups);
     this.renderNotes(notes);
-    this.renderInfo();
+  }
+
+  renderSummary(source) {
     const additions = this.items.reduce((sum, item) => sum + item.additions, 0);
     const deletions = this.items.reduce((sum, item) => sum + item.deletions, 0);
     this.renderHeader(source.title, this.items.length ? `${this.items.length} file${this.items.length === 1 ? "" : "s"} · +${additions} −${deletions}` : "");
     if (!this.items.length) this.showOverlay(this.placeholder("No changes", source.empty));
     else this.hideOverlay();
-    this.focusRequested();
   }
 
   focusRequested() {
@@ -239,6 +266,10 @@ export class DiffApp {
       detail ? h("div", { class: "placeholder-detail" }, detail) : null,
       retry ? h("button", { type: "button", class: "btn", onclick: () => void this.load() }, "Try Again") : null,
     );
+  }
+
+  showLoading() {
+    this.showOverlay(h("div", { class: "placeholder" }, icon("loader", 16, "spin")));
   }
 
   showOverlay(node) {
@@ -343,31 +374,31 @@ export class DiffApp {
   setZoom(value) {
     this.zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value * 10) / 10));
     writeString(`${PREF}zoom`, String(this.zoom));
-    this.viewer.configure({ zoom: this.zoom });
+    this.viewer?.configure({ zoom: this.zoom });
     this.syncToolbar();
   }
 
   toggleStyle() {
-    const style = this.viewer.style === "split" ? "unified" : "split";
-    writeString(`${PREF}style`, style);
-    this.viewer.configure({ style });
+    this.style = this.style === "split" ? "unified" : "split";
+    writeString(`${PREF}style`, this.style);
+    this.viewer?.configure({ style: this.style });
     this.syncToolbar();
   }
 
   toggleWrap() {
-    const wrap = !this.viewer.wrap;
-    writeString(`${PREF}wrap`, wrap ? "1" : "0");
-    this.viewer.configure({ wrap });
+    this.wrap = !this.wrap;
+    writeString(`${PREF}wrap`, this.wrap ? "1" : "0");
+    this.viewer?.configure({ wrap: this.wrap });
     this.syncToolbar();
   }
 
   syncToolbar() {
     document.documentElement.style.setProperty("--diff-zoom", String(this.zoom));
     setText(this.zoomLabel, `${Math.round(this.zoom * 100)}%`);
-    this.styleButton.title = this.viewer.style === "split" ? "Switch to Unified View" : "Switch to Split View";
-    this.styleButton.classList.toggle("icon-btn-on", this.viewer.style === "split");
-    this.wrapButton.title = this.viewer.wrap ? "Turn Off Line Wrap" : "Turn On Line Wrap";
-    this.wrapButton.classList.toggle("icon-btn-on", this.viewer.wrap);
+    this.styleButton.title = this.style === "split" ? "Switch to Unified View" : "Switch to Split View";
+    this.styleButton.classList.toggle("icon-btn-on", this.style === "split");
+    this.wrapButton.title = this.wrap ? "Turn Off Line Wrap" : "Turn On Line Wrap";
+    this.wrapButton.classList.toggle("icon-btn-on", this.wrap);
   }
 
   applyRailWidth(width) {

@@ -16,6 +16,10 @@ export function errorMessage(err) {
   return text || "Unknown error";
 }
 
+export function attempt(promise) {
+  return promise.then((value) => ({ value }), (error) => ({ error }));
+}
+
 export function toast(body, title = undefined) {
   void muxy.toast?.({ title, body })?.catch?.(() => undefined);
 }

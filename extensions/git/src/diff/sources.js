@@ -1,37 +1,31 @@
 import * as git from "@/core/git";
 import { forgeFor } from "@/core/forge";
+import { chunk, mapLimit } from "@/core/read-files";
 import { binaryPatch, looksBinary, untrackedPatch } from "@/diff/patch";
 
 const UNTRACKED_LIMIT = 300;
+const UNTRACKED_BATCH = 25;
+const UNTRACKED_READS = 12;
 const UNTRACKED_MAX_BYTES = 1024 * 1024;
 
-async function readUntracked(path) {
-  try {
-    const content = await git.run(["head", "-c", String(UNTRACKED_MAX_BYTES + 1), "--", path]);
-    if (content.length > UNTRACKED_MAX_BYTES || looksBinary(content)) return binaryPatch(path);
-    return untrackedPatch(path, content);
-  } catch {
-    return binaryPatch(path);
-  }
+const readBatch = (paths) => git.readFiles(paths, UNTRACKED_MAX_BYTES + 1).catch(() => paths.map(() => ({ state: "missing" })));
+
+function filePatch(path, { state, content }) {
+  if (state !== "ok" || content.length > UNTRACKED_MAX_BYTES || looksBinary(content)) return binaryPatch(path);
+  return untrackedPatch(path, content);
 }
 
-async function mapLimit(items, limit, fn) {
-  const out = new Array(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const index = next++;
-      out[index] = await fn(items[index]);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return out;
+async function untrackedPatches(paths) {
+  const files = (await mapLimit(chunk(paths, UNTRACKED_BATCH), UNTRACKED_READS, readBatch)).flat();
+  const missing = [...files.keys()].filter((index) => files[index].state === "missing");
+  await mapLimit(missing, UNTRACKED_READS, async (index) => ([files[index]] = await readBatch([paths[index]])));
+  return paths.map((path, index) => filePatch(path, files[index]));
 }
 
 async function working() {
   const [patches, status] = await Promise.all([git.workingPatches(), git.readStatus()]);
   const untracked = status.unstaged.filter((entry) => entry.code === "U").map((entry) => entry.path);
-  const extra = await mapLimit(untracked.slice(0, UNTRACKED_LIMIT), 12, readUntracked);
+  const extra = await untrackedPatches(untracked.slice(0, UNTRACKED_LIMIT));
   const notes = [];
   if (untracked.length > UNTRACKED_LIMIT) notes.push(`${untracked.length - UNTRACKED_LIMIT} more untracked files aren't shown.`);
   if (patches.truncated) notes.push("The diff is too large and was cut short.");
@@ -50,8 +44,7 @@ async function working() {
 }
 
 async function commit(hash) {
-  const details = await git.commitDetails(hash);
-  const patch = await git.commitPatch(details.hash, details.parents);
+  const { details, patch } = await git.commitShow(hash);
   return {
     title: `${details.shortHash} ${details.subject}`,
     icon: "history",

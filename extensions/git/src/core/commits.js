@@ -76,6 +76,13 @@ export function parseCommitDetails(text) {
   };
 }
 
+export const SHOW_FORMAT = "%H%x00%h%x00%an%x00%ae%x00%aI%x00%P%x00%B%x00";
+
+export function parseCommitShow(text) {
+  const parts = String(text ?? "").split("\x00");
+  return { details: parseCommitDetails(parts.slice(0, 7).join("\x00")), patch: parts.slice(7).join("\x00").replace(/^\n+/, "") };
+}
+
 export function parseStashList(text) {
   return String(text ?? "")
     .split("\n")

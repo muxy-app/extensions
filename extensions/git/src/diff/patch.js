@@ -38,3 +38,13 @@ export function binaryPatch(path) {
 export function looksBinary(text) {
   return String(text ?? "").slice(0, 8000).includes("\u0000");
 }
+
+export function samePatches(a, b) {
+  return !!a && !!b && a.groups.length === b.groups.length && a.groups.every((group, index) => group.id === b.groups[index].id && group.patch === b.groups[index].patch) && a.notes.join("\n") === b.notes.join("\n");
+}
+
+export function textHash(lines) {
+  let hash = 5381;
+  for (const line of lines) for (let i = 0; i < line.length; i += 1) hash = (hash * 33) ^ line.charCodeAt(i);
+  return (hash >>> 0).toString(36);
+}

@@ -74,14 +74,17 @@ export function normalizeStatus(raw) {
   };
 }
 
+const NO_HEAD = { branch: null, ahead: 0, behind: 0, hasUpstream: false };
+
 function parseBranchLine(line) {
   const head = line.slice(3);
-  const out = { branch: null, ahead: 0, behind: 0 };
+  const out = { ...NO_HEAD };
   if (head.startsWith("No commits yet on ")) out.branch = head.slice(18).trim();
   else if (head.startsWith("Initial commit on ")) out.branch = head.slice(18).trim();
   else if (!head.startsWith("HEAD (no branch)")) out.branch = head.split("...")[0].split(" ")[0] || null;
   out.ahead = Number(/ahead (\d+)/.exec(head)?.[1] ?? 0);
   out.behind = Number(/behind (\d+)/.exec(head)?.[1] ?? 0);
+  out.hasUpstream = !!out.branch && !head.startsWith("No commits yet") && !head.startsWith("Initial commit") && head.includes("...") && !head.endsWith(" [gone]");
   return out;
 }
 
@@ -89,7 +92,7 @@ export function parsePorcelain(text) {
   const parts = String(text ?? "").split("\0");
   const staged = [];
   const unstaged = [];
-  let head = { branch: null, ahead: 0, behind: 0 };
+  let head = NO_HEAD;
   for (let i = 0; i < parts.length; i += 1) {
     const part = parts[i];
     if (!part) continue;
@@ -139,6 +142,7 @@ export function statusKey(status) {
     status.defaultBranch ?? "",
     status.ahead,
     status.behind,
+    status.hasUpstream ? 1 : 0,
     status.limited ? 1 : 0,
     listKey(status.conflicts),
     listKey(status.staged),

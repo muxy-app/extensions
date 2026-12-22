@@ -1,6 +1,7 @@
 import { h, setText, toggle, fill } from "@/shared/dom";
-import { errorMessage, openUrl, toast } from "@/shared/actions";
+import { attempt, errorMessage, openUrl, toast } from "@/shared/actions";
 import * as git from "@/core/git";
+import { getRoot } from "@/core/target";
 import { forgeFor } from "@/core/forge";
 import { branchSlug, existingPrUrl } from "@/core/forge/normalize";
 import { changeCount } from "@/core/status";
@@ -67,10 +68,12 @@ export class CreatePrForm {
   async start() {
     this.title.focus();
     try {
-      const repo = await git.repoInfo({ focused: !this.inline });
-      const [status, branches] = await Promise.all([git.readStatus(), git.localBranches()]);
+      const read = (root) => Promise.all([git.readStatus(), git.localBranches(), forgeFor(root)]);
+      let early = null;
+      const repo = await git.repoInfo({ focused: !this.inline, onTarget: (dir) => dir === getRoot() && (early = attempt(read(dir))) });
+      const [status, branches, forge] = (await early)?.value ?? (await read(repo.root));
       this.status = status;
-      this.forge = await forgeFor(repo.root);
+      this.forge = forge;
       this.defaultBranch = (await git.defaultBranchOf(status)) ?? "";
       this.fillBases(branches);
     } catch (err) {

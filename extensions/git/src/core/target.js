@@ -41,7 +41,7 @@ async function recall() {
   }
 }
 
-export async function repoInfo({ follow = false, focused = false } = {}) {
+export async function repoInfo({ follow = false, focused = false, onTarget = null } = {}) {
   const seq = ++probes;
   let dir;
   let forDir;
@@ -50,15 +50,18 @@ export async function repoInfo({ follow = false, focused = false } = {}) {
     if (pinned && pinned.forDir === dir) dir = pinned.root;
     else pinned = null;
   } else {
+    const live = focused ? terminalDir() : null;
     const saved = await recall();
     const target = saved?.root || saved?.cwd || "";
-    forDir = focused || !target ? await terminalDir() : saved.forDir ?? "";
+    forDir = focused || !target ? await (live ?? terminalDir()) : saved.forDir ?? "";
     dir = focused ? savedDir(saved, forDir) : target || forDir;
+    if (seq === probes && dir && dir === saved?.root) current = { ...saved, cwd: dir, forDir };
   }
+  if (dir) onTarget?.(dir);
   const info = await probe(dir);
   if (seq === probes) {
     current = { cwd: dir, root: info?.root ?? "", gitDir: info?.gitDir ?? "", forDir };
-    if (follow) await remember();
+    if (follow) void remember();
   }
   if (!info) throw new Error("Not a git repository");
   return { ...info, cwd: dir };

@@ -1,8 +1,8 @@
 import { parsePorcelain } from "@/core/status";
-import { LOG_FORMAT, parseCommitDetails, parseLog, parseStashList } from "@/core/commits";
+import { LOG_FORMAT, SHOW_FORMAT, parseCommitShow, parseLog, parseStashList } from "@/core/commits";
+import { splitFiles } from "@/core/read-files";
+import { lastResult } from "@/core/memo";
 import { getCwd, getRoot, pin, repoInfo as targetRepoInfo } from "@/core/target";
-
-export const NO_UPSTREAM = { hasUpstream: false, ahead: 0, behind: 0 };
 
 export function exec(argv, opts = {}) {
   return muxy.exec(argv, { cwd: getRoot() || undefined, ...opts });
@@ -28,18 +28,19 @@ export const repoInfo = (opts) => targetRepoInfo(opts);
 
 const defaultBranches = new Map();
 
-async function cachedDefaultBranch() {
-  const root = getRoot();
-  if (!defaultBranches.has(root)) defaultBranches.set(root, await defaultBranchOf(null));
-  return defaultBranches.get(root);
+async function cachedDefaultBranch(cwd) {
+  if (!defaultBranches.has(cwd)) defaultBranches.set(cwd, await defaultBranchOf(null, cwd));
+  return defaultBranches.get(cwd);
 }
 
-export async function readStatus() {
+const parseStatus = lastResult((text, defaultBranch) => ({ ...parsePorcelain(text), defaultBranch }));
+
+export async function readStatus(cwd = getRoot()) {
   const [text, defaultBranch] = await Promise.all([
-    run(["git", "status", "--porcelain=v1", "-z", "--branch", "--untracked-files=all"]),
-    cachedDefaultBranch(),
+    run(["git", "status", "--porcelain=v1", "-z", "--branch", "--untracked-files=all"], cwd ? { cwd } : {}),
+    cachedDefaultBranch(cwd),
   ]);
-  return { ...parsePorcelain(text), defaultBranch };
+  return parseStatus(text, defaultBranch);
 }
 
 const PENDING_SCRIPT = [
@@ -60,7 +61,7 @@ export async function pendingOperation(gitDir) {
 export async function upstream() {
   const out = await tryRun(["git", "rev-list", "--left-right", "--count", "@{upstream}...HEAD"]);
   const [behind, ahead] = out.trim().split(/\s+/).map(Number);
-  if (!Number.isFinite(ahead) || !Number.isFinite(behind)) return NO_UPSTREAM;
+  if (!Number.isFinite(ahead) || !Number.isFinite(behind)) return { hasUpstream: false, ahead: 0, behind: 0 };
   return { hasUpstream: true, ahead, behind };
 }
 
@@ -151,13 +152,16 @@ export async function outgoingHashes() {
   return new Set((await tryRun(["git", "rev-list", "--max-count=1000", "@{upstream}..HEAD"])).split("\n").filter(Boolean));
 }
 
-export async function commitDetails(hash) {
-  return parseCommitDetails(await git("show", "-s", "--format=%H%x00%h%x00%an%x00%ae%x00%aI%x00%P%x00%B", hash));
+export async function commitShow(hash) {
+  return parseCommitShow(await git("show", "--first-parent", "-m", "--no-color", "-M", `--format=${SHOW_FORMAT}`, hash));
 }
 
-export async function commitPatch(hash, parents) {
-  if (parents.length > 1) return git("diff", "--no-color", "-M", parents[0], hash);
-  return git("show", "--format=", "--no-color", "-M", hash);
+const READ_FILES = 'n=$1; m=$2; shift 2; for p; do head -c "$n" -- "$p" && s=0 || s=1; printf "%s%s" "$m" "$s"; done';
+
+export async function readFiles(paths, maxBytes) {
+  const marker = crypto.randomUUID();
+  const res = await exec(["sh", "-c", READ_FILES, "sh", String(maxBytes), marker, ...paths]);
+  return splitFiles(res.stdout, marker, paths.length);
 }
 
 export const rangePatch = (range) => git("diff", "--no-color", "-M", range);
@@ -183,9 +187,9 @@ export function ignorePath(path) {
   return run(["sh", "-c", 'printf "%s\\n" "$1" >> .gitignore', "sh", `/${path}`]);
 }
 
-export async function defaultBranchOf(status) {
+export async function defaultBranchOf(status, cwd = getRoot()) {
   if (status?.defaultBranch) return status.defaultBranch;
-  const ref = (await tryRun(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"])).trim();
+  const ref = (await tryRun(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd ? { cwd } : {})).trim();
   return ref ? ref.replace(/^origin\//, "") : null;
 }
 

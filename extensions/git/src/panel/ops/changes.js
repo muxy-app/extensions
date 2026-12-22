@@ -19,28 +19,26 @@ function moved(entry, staged) {
 
 function optimistic(ctl, paths, staged) {
   const status = ctl.state.status;
-  if (!status) return;
+  if (!status) return false;
   const set = new Set(paths);
   const from = staged ? "unstaged" : "staged";
   const to = staged ? "staged" : "unstaged";
   const moving = [...status[from], ...status.conflicts].filter((entry) => set.has(entry.path));
-  if (moving.length === 0) return;
+  if (moving.length === 0) return false;
   const keep = (list) => list.filter((entry) => !set.has(entry.path));
   const target = [...keep(status[to]), ...moving.map((entry) => moved(entry, staged))].sort((a, b) => (a.path < b.path ? -1 : 1));
   ctl.patchStatus({ ...status, conflicts: keep(status.conflicts), [from]: keep(status[from]), [to]: target });
+  return true;
 }
 
-export function stagePaths(ctl, paths) {
+function move(ctl, label, paths, staged, write) {
   if (!paths.length) return;
-  optimistic(ctl, paths, true);
-  return ctl.run("Could not stage changes", () => git.stage(paths));
+  const patched = optimistic(ctl, paths, staged);
+  return ctl.run(label, () => write(paths).finally(() => patched && ctl.settle()));
 }
 
-export function unstagePaths(ctl, paths) {
-  if (!paths.length) return;
-  optimistic(ctl, paths, false);
-  return ctl.run("Could not unstage changes", () => git.unstage(paths));
-}
+export const stagePaths = (ctl, paths) => move(ctl, "Could not stage changes", paths, true, git.stage);
+export const unstagePaths = (ctl, paths) => move(ctl, "Could not unstage changes", paths, false, git.unstage);
 
 export function stageAll(ctl) {
   const status = ctl.state.status;
