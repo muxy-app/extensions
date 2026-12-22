@@ -53,6 +53,13 @@ export function ancestors_of(path) {
   return out.reverse();
 }
 
+/** Folder paths in the order a tree shows them, each after its parent. */
+export function in_tree_order(dirs) {
+  // "/" sorts before every other character, so "a/b/" comes before "a-b/".
+  const keys = new Map(dirs.map((dir) => [dir, dir.toLowerCase().replaceAll("/", "\0")]));
+  return [...dirs].sort((a, b) => (keys.get(a) < keys.get(b) ? -1 : keys.get(a) > keys.get(b) ? 1 : 0));
+}
+
 export function is_within(path, dir) {
   return dir === "" || (path !== dir && path.startsWith(dir));
 }

@@ -1,9 +1,13 @@
-import { RangeSetBuilder } from "@codemirror/state";
+import { RangeSetBuilder, StateEffect } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin } from "@codemirror/view";
-import { syn } from "./syntax-theme";
+import { syn } from "./syntax-theme.js";
 
 const MAX_TREE_SITTER_DOC = 1_500_000;
 const READ_CHUNK = 8192;
+const PARSE_TURN_MS = 20;
+
+/** Announces that a parse spread over several turns is done. */
+const parsed = StateEffect.define();
 
 const CAPTURE_CLASSES = {
   comment: "comment",
@@ -85,22 +89,50 @@ function tree_point(doc, pos) {
 const SCROLL_MARGIN_LINES = 200;
 const EDIT_MARGIN_LINES = 40;
 
-class TreeSitterHighlighter {
+export class TreeSitterHighlighter {
   constructor(view, { Parser, language, query }) {
     this.query = query;
     this.parser = new Parser();
     this.parser.setLanguage(language);
+    this.view = view;
     this.built = null;
-    this.tree = this.parse(view.state.doc, null);
-    this.decorations = this.build(view, SCROLL_MARGIN_LINES);
+    this.parseTimer = 0;
+    this.parseInTurns(view.state.doc);
+    // What is on screen first; scrolling further builds the wider window.
+    this.decorations = this.build(view, EDIT_MARGIN_LINES);
   }
 
-  parse(doc, oldTree) {
+  /**
+   * Parses a document from scratch, in turns short enough not to hold up
+   * scrolling and typing. All but very large files finish in the first one.
+   */
+  parseInTurns(doc) {
+    const until = performance.now() + PARSE_TURN_MS;
+    let paused = false;
+    this.tree = this.parse(doc, null, { progressCallback: () => (paused = performance.now() > until) });
+    if (this.tree || !paused) return;
+    this.parseTimer = setTimeout(() => {
+      this.parseInTurns(doc);
+      if (this.tree) this.view.dispatch({ effects: parsed.of(null) });
+    });
+  }
+
+  parse(doc, oldTree, options) {
     if (doc.length > MAX_TREE_SITTER_DOC) return null;
-    const read = (index) =>
-      index < doc.length ? doc.sliceString(index, Math.min(doc.length, index + READ_CHUNK)) : null;
+    // The tree keeps `read` for query predicates, which ask for every name on
+    // screen: neighbors come out of the same chunk instead of a new slice each.
+    let chunk = "";
+    let start = 0;
+    const read = (index) => {
+      if (index >= doc.length) return null;
+      if (index < start || index >= start + chunk.length) {
+        start = index;
+        chunk = doc.sliceString(index, Math.min(doc.length, index + READ_CHUNK));
+      }
+      return index === start ? chunk : chunk.slice(index - start);
+    };
     try {
-      return this.parser.parse(read, oldTree ?? undefined);
+      return this.parser.parse(read, oldTree ?? undefined, options);
     } catch {
       return null;
     }
@@ -128,8 +160,16 @@ class TreeSitterHighlighter {
           newEndPosition: tree_point(update.state.doc, newEnd),
         });
       }
-      this.tree = this.parse(update.state.doc, old);
-      old?.delete();
+      if (old) {
+        this.tree = this.parse(update.state.doc, old);
+        old.delete();
+      } else {
+        clearTimeout(this.parseTimer);
+        this.parser.reset();
+        this.parseInTurns(update.state.doc);
+      }
+      this.decorations = this.build(update.view, EDIT_MARGIN_LINES);
+    } else if (update.transactions.some((tr) => tr.effects.some((effect) => effect.is(parsed)))) {
       this.decorations = this.build(update.view, EDIT_MARGIN_LINES);
     } else if (update.viewportChanged && !this.covers(update.view)) {
       this.decorations = this.build(update.view, SCROLL_MARGIN_LINES);
@@ -188,6 +228,7 @@ class TreeSitterHighlighter {
   }
 
   destroy() {
+    clearTimeout(this.parseTimer);
     this.tree?.delete();
     this.tree = null;
     this.parser.delete();

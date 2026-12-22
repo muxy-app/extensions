@@ -3,6 +3,35 @@
   <head>
     <meta charset="utf-8" />
     <title>Files</title>
+    <script>
+      // Ask the host for everything the tree needs now, while the page's code
+      // is still loading. src/panel/startup.js picks the answers up.
+      (() => {
+        const early = { outdated: false, stops: [] };
+        window.__early = early;
+        const begin = (name, call) => {
+          try {
+            early[name] = call();
+            early[name].catch(() => {});
+          } catch {}
+        };
+        // After any of these the answers may be old, or about another project.
+        for (const name of ["project.switched", "worktree.switched", "tab.focused", "tab.updated", "pane.focused", "file.changed", "settings.changed"]) {
+          early.stops.push(muxy.events.subscribe(name, () => (early.outdated = true)));
+        }
+        begin("panes", () => muxy.panes.list());
+        begin("root", () => muxy.exec(["pwd"]));
+        begin("follow", () => muxy.settings.get("followTerminal"));
+        begin("listing", () => muxy.files.list(""));
+        begin("git", () => muxy.git.status({ local: true }));
+        // Only a title like "user@host: ~/dir" makes SSH detection need this
+        // (TITLE_RE in src/shared/remote.js). Muxy may ask the user to allow it.
+        const prompt = /^([^@\s:]+@)?[A-Za-z0-9_.-]+\s*:\s*[~/]/;
+        begin("hostname", () =>
+          early.panes.then((panes) => (prompt.test(panes.find((pane) => pane.isFocused)?.title?.trim()) ? muxy.exec(["hostname", "-s"]) : null)),
+        );
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -5,7 +5,7 @@ import { open_file } from "@/shared/editors";
 import { highlight_code } from "./preview-highlight";
 import { render_mermaid } from "./mermaid-render";
 import { ensure_preview_highlight_css } from "../code/syntax-theme";
-import { split_frontmatter } from "./frontmatter";
+import { load_frontmatter_parser, split_frontmatter } from "./frontmatter";
 import { toggle_task_in_source } from "./markdown-tasks";
 import { image_source } from "./markdown-images";
 import {
@@ -510,6 +510,13 @@ export class MarkdownView {
     this.fontSize = fontSize;
     this.isDark = isDark;
     this.element.style.fontSize = `${fontSize + PREVIEW_FONT_BOOST}px`;
+    const loading = load_frontmatter_parser(source);
+    if (loading) void loading.catch(() => undefined).then(() => !this.destroyed && this.render());
+    else this.render();
+  }
+
+  render() {
+    const { source, isDark } = this;
     const documentElement = h("div", { class: "md-preview-document" });
     const { fields, body } = split_frontmatter(source);
     if (fields.length > 0) {
@@ -678,6 +685,7 @@ export class MarkdownView {
   }
 
   destroy() {
+    this.destroyed = true;
     if (this.scrollRaf) cancelAnimationFrame(this.scrollRaf);
     this.element.removeEventListener("click", this.onClick);
     this.scroller.removeEventListener("scroll", this.onScroll);

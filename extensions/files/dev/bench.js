@@ -32,6 +32,38 @@
     }
   }).observe(document, { childList: true, subtree: true });
 
+  // Times since the harness was ready (`document start` in the app), taken as
+  // the DOM changes, so they don't depend on frame timing.
+  const start = performance.now();
+  const marks = {};
+  const mark = (name, hit) => {
+    if (!(name in marks) && hit) marks[name] = performance.now() - start;
+  };
+  let lastChange = start;
+  let lastTop = "";
+  new MutationObserver(() => {
+    lastChange = performance.now();
+    mark("shell", document.querySelector("#root > *"));
+    mark("row", document.querySelector("[role=treeitem]"));
+    mark("icons", document.querySelector(".row-icon img"));
+    mark("line", document.querySelector(".cm-line"));
+    mark("syntax", document.querySelector(".cm-line span[class]:not(.cm-color-swatch):not([class^=rich-])"));
+    mark("treeSitter", document.querySelector("[class*=mxf-syn-]"));
+    mark("preview", document.querySelector(".md-preview-document > *"));
+    mark("image", document.querySelector(".image-canvas"));
+    const rows = [...document.querySelectorAll(".row:not([hidden])")].filter((row) => Number(row.id.slice(4)) < 30);
+    const top = rows.map((row) => `${row.id} ${row.dataset.path}`).sort().join();
+    if (top !== lastTop) {
+      lastTop = top;
+      marks.firstScreen = performance.now() - start;
+    }
+    const canvas = document.querySelector(".tree-canvas");
+    if (canvas && canvas.style.height !== marks.treeHeight) {
+      marks.treeHeight = canvas.style.height;
+      marks.treeSettled = performance.now() - start;
+    }
+  }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "src", "data-path"] });
+
   function sampler() {
     const frames = [];
     let last = performance.now();
@@ -83,16 +115,41 @@
       return { firstRowMs: window.__firstRowAt && round(window.__firstRowAt), rows: rowCount() };
     },
 
-    async expand(path) {
+    /** Whether the page has drawn something and then left the DOM alone for `ms`. */
+    quiet: (ms) => "shell" in marks && window.__mock.pending === 0 && performance.now() - lastChange > ms,
+
+    /** Milliseconds from document start to each step of opening this page. */
+    milestones() {
+      const fcp = performance.getEntriesByName("first-contentful-paint")[0]?.startTime;
+      return { ...marks, fcp: fcp === undefined ? null : fcp - start };
+    },
+
+    async expand(path, { hover = 0 } = {}) {
       const row = document.querySelector(`[data-path="${CSS.escape(path)}"]:not([hidden])`);
       if (!row) return { error: `no row ${path}` };
+      if (hover) {
+        row.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+        await sleep(hover);
+      }
       const before = rowCount();
       const stop = sampler();
       const t0 = performance.now();
       row.click();
-      while (rowCount() <= before && performance.now() - t0 < 5000) await new Promise((r) => requestAnimationFrame(r));
+      while (rowCount() <= before && performance.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 0));
+      const rowsMs = round(performance.now() - t0);
       await frame();
-      return { ms: round(performance.now() - t0), rows: rowCount(), ...stop() };
+      return { rowsMs, ms: round(performance.now() - t0), rows: rowCount(), ...stop() };
+    },
+
+    /** Click on a file to the host being asked for its tab. */
+    async openFile(path) {
+      const row = document.querySelector(`[data-path="${CSS.escape(path)}"]:not([hidden])`);
+      if (!row) return { error: `no row ${path}` };
+      const { calls, opened } = window.__mock;
+      const t0 = performance.now();
+      row.click();
+      while (!opened.length && performance.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 0));
+      return { askedMs: round(calls.findLast((c) => c.call === "tabs.open").at - t0) };
     },
 
     // Walk the tree with the keyboard, expanding every folder it meets
@@ -129,6 +186,27 @@
       };
     },
 
+    /** Shows other files in this tab, as opening them from the tree does. */
+    async switchFiles(paths) {
+      const out = {};
+      const until = async (hit) => {
+        const t0 = performance.now();
+        while (!hit() && performance.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 0));
+      };
+      for (const path of paths) {
+        const t0 = performance.now();
+        const old = document.querySelector(".cm-content");
+        window.__mock.setData({ filePath: path });
+        await until(() => document.querySelector(".cm-line") && document.querySelector(".cm-content") !== old);
+        const name = path.slice(path.lastIndexOf("/") + 1);
+        out[`${name} text`] = round(performance.now() - t0);
+        await until(() => document.querySelector(".cm-line [class*=mxf-syn-]"));
+        out[`${name} syntax`] = round(performance.now() - t0);
+        await sleep(300);
+      }
+      return out;
+    },
+
     async scroll(steps = 120) {
       const el = scroller();
       el.scrollTop = 0;
@@ -160,25 +238,30 @@
 
     // Type into CodeMirror through the real input path (beforeinput/input on
     // the contenteditable), one character per frame like a fast typist.
-    async type(text = "const value = 42; ".repeat(6), { keepFrames = false } = {}) {
+    async type(text = "const value = 42; ".repeat(3), { keepFrames = false } = {}) {
       const content = document.querySelector(".cm-content");
       if (!content) return { error: "no editor" };
       content.focus();
       const stop = sampler();
       const tasksBefore = longTasks.length;
       const perKey = [];
+      const work = [];
       for (const ch of text) {
         const t0 = performance.now();
         document.execCommand("insertText", false, ch);
+        work.push(performance.now() - t0);
         await new Promise((r) => requestAnimationFrame(r));
         perKey.push(performance.now() - t0);
         await sleep(0);
       }
-      await sleep(1600);
+      await sleep(500);
       const sorted = [...perKey].sort((a, b) => a - b);
+      const works = [...work].sort((a, b) => a - b);
       const pct = (p) => round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))]);
       return {
         keys: perKey.length,
+        keyWorkP50: round(works[Math.floor(works.length / 2)]),
+        keyWorkMax: round(works.at(-1)),
         keyToFrameP50: pct(0.5),
         keyToFrameP95: pct(0.95),
         keyToFrameMax: pct(1),

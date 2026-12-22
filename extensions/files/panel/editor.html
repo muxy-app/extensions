@@ -3,6 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <title>Editor</title>
+    <script>
+      // Read the file now, while the editor's code is still loading.
+      // src/editor/main.js picks the answer up.
+      (() => {
+        const { filePath: path, remote } = muxy.data ?? {};
+        if (!path || remote || /\.(png|jpe?g|gif|webp|bmp|ico|avif|apng|pdf)$/i.test(path)) return;
+        const early = { path, outdated: false };
+        // The text may be old after any change on disk.
+        early.stop = muxy.events.subscribe("file.changed", () => (early.outdated = true));
+        early.promise = muxy.files.read(path);
+        early.promise.catch(() => {});
+        window.__early = early;
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

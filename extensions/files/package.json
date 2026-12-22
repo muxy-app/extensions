@@ -1,6 +1,6 @@
 {
   "name": "files",
-  "version": "2.7.1",
+  "version": "2.7.2",
   "scripts": {
     "dev": "npm run gen-icons && vite",
     "build": "npm run gen-icons && vite build && node scripts/copy-build-assets.mjs",
@@ -115,7 +115,7 @@
             "icon": {
               "symbol": "paintpalette"
             },
-            "tooltip": "File icon theme\u2026",
+            "tooltip": "File icon theme…",
             "command": "files-select-icon-theme"
           },
           {
@@ -452,7 +452,7 @@
       },
       {
         "id": "files-quick-open",
-        "title": "Files: Go to File\u2026",
+        "title": "Files: Go to File…",
         "subtitle": "Fuzzy-find a file in the workspace",
         "defaultShortcut": "cmd+p",
         "action": {
@@ -467,7 +467,7 @@
       },
       {
         "id": "files-select-icon-theme",
-        "title": "Files: Select File Icon Theme\u2026",
+        "title": "Files: Select File Icon Theme…",
         "subtitle": "Choose Minimal, Material, or an imported VS Code icon theme (.vsix)"
       },
       {
@@ -482,7 +482,7 @@
       },
       {
         "id": "files-find-in-files",
-        "title": "Files: Find in Files\u2026",
+        "title": "Files: Find in Files…",
         "subtitle": "Search text across all workspace files",
         "defaultShortcut": "cmd+shift+f",
         "action": {

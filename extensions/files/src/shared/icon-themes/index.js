@@ -5,7 +5,7 @@
 
 import { read_string, write_string, announce, watch_key } from "@/shared/prefs";
 import { list_imported, get_imported, delete_themes } from "@/shared/icon-themes/store";
-import { THEME_FORMAT } from "@/shared/icon-themes/compile";
+import { THEME_FORMAT } from "@/shared/icon-themes/format";
 
 const ACTIVE_KEY = "muxy.files.icon-theme";
 const REVISION_KEY = "muxy.files.icon-themes.rev";
