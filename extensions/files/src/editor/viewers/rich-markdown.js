@@ -1,7 +1,7 @@
 import { syntaxTree } from "@codemirror/language";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { yamlFrontmatter } from "@codemirror/lang-yaml";
-import { languages } from "@codemirror/language-data";
+import { languages } from "../code/languages.js";
 import { Decoration, EditorView, ViewPlugin, WidgetType } from "@codemirror/view";
 import { h } from "@/shared/dom";
 import { rendered_blocks } from "./rich-blocks.js";

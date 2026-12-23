@@ -1,6 +1,6 @@
 {
   "name": "files",
-  "version": "2.7.2",
+  "version": "2.8.0",
   "scripts": {
     "dev": "npm run gen-icons && vite",
     "build": "npm run gen-icons && vite build && node scripts/copy-build-assets.mjs",
@@ -173,6 +173,7 @@
           "*.b",
           "*.bash",
           "*.bf",
+          "*.blood",
           "*.bmp",
           "*.build",
           "*.bzl",

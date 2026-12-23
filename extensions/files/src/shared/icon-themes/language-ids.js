@@ -35,7 +35,7 @@ const BY_EXT = {
   cpp: "cpp", cc: "cpp", cxx: "cpp", "c++": "cpp", hpp: "cpp", hh: "cpp", hxx: "cpp", "h++": "cpp", ino: "cpp", ipp: "cpp", tpp: "cpp",
   cu: "cuda-cpp", cuh: "cuda-cpp", m: "objective-c", mm: "objective-cpp",
   cs: "csharp", csx: "csharp", cake: "cake", fs: "fsharp", fsi: "fsharp", fsx: "fsharp", vb: "vb",
-  go: "go", rs: "rust", zig: "zig", d: "d", nim: "nim", nimble: "nimble", v: "v", vala: "vala", c3: "c3", odin: "odin",
+  go: "go", rs: "rust", zig: "zig", d: "d", nim: "nim", nimble: "nimble", v: "v", vala: "vala", c3: "c3", odin: "odin", blood: "blood",
   swift: "swift", java: "java", kt: "kotlin", kts: "kotlin", scala: "scala", sc: "scala", groovy: "groovy", gradle: "groovy",
   dart: "dart", hx: "haxe", hxml: "hxml", mojo: "mojo", "🔥": "mojo",
   // Scripting

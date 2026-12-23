@@ -22,6 +22,17 @@ const source = {
 const { pack, themes, errors } = await compile_package(source, { packageJsonPath: "package.json" });
 if (errors.length) throw new Error(`Material Icon Theme failed to compile: ${JSON.stringify(errors)}`);
 const theme = { ...themes[0], id: "material", builtin: true };
+
+// Material has no Blood icon yet: use the drop from the language's own mark
+// (site/public/favicon.svg in github.com/anomalyco/blood, MIT).
+if (!theme.dark.fileExtensions.blood) {
+  theme.icons.blood = {
+    svg:
+      '<svg viewBox="252 263 520 520" xmlns="http://www.w3.org/2000/svg"><path d="M494.75 307.37A20 20 0 0 1 529.25 307.37' +
+      'L648.24 509.99A158 158 0 1 1 375.76 509.99Z" fill="#dc1f3a"/></svg>',
+  };
+  theme.dark.fileExtensions.blood = "blood";
+}
 const target = resolve(here, "..", "src", "shared", "icon-themes", "material.generated.json");
 writeFileSync(target, JSON.stringify(theme));
 console.log(`Wrote ${target}: ${pack.displayName} ${pack.version}, ${theme.stats.icons} icons, ` +
