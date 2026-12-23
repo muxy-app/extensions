@@ -54,6 +54,7 @@ to also check real packages.
 | `src/panel/` | The Files panel: `model.js` (tree data), `virtual-list.js` (renders only on-screen rows), `git.js` (status decorations), `panel.js` (events, keyboard, mouse, drag and drop, file operations) |
 | `src/editor/` | The editor tab: `main.js` starts the file read before CodeMirror finishes loading; viewers (Markdown, PDF, images, HTML, SVG) and heavy helpers load only when a file needs them |
 | `src/shared/` | Code both pages use: paths, icons, preferences, and `editors.js`, the panel/editor/script handshake that keeps one tab per file |
+| `vendor/` | The tree-sitter grammar for Blood, which isn't on npm |
 | `scripts/` | Palette commands (`runScript`): Go to File (`quick-open.js`) and Find in Files, bundled by `copy-build-assets.mjs` |
 | `dev/` | A mock `window.muxy` and benchmarks for running both pages in a browser — see `dev/README.md` |
 

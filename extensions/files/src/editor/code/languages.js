@@ -2,8 +2,17 @@
 // get their own chunk, and everything else falls back to @codemirror/language-data.
 
 import { LanguageDescription } from "@codemirror/language";
-import { languages } from "@codemirror/language-data";
+import { languages as bundled } from "@codemirror/language-data";
 import { basename, extname } from "@/shared/paths";
+
+export const languages = [
+  ...bundled,
+  LanguageDescription.of({
+    name: "Blood",
+    extensions: ["blood"],
+    load: () => import("./blood-language.js").then((m) => m.blood()),
+  }),
+];
 
 const RICH_LANGUAGES = {
   javascript: () => import("@codemirror/lang-javascript").then((m) => m.javascript()),

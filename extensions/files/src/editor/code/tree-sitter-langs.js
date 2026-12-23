@@ -34,6 +34,7 @@ const GRAMMAR_BY_EXT = {
   ".zon": "zig",
   ".php": "php",
   ".phtml": "php",
+  ".blood": "blood",
 };
 
 export function grammar_for(path) {

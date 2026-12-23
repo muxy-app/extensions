@@ -23,7 +23,7 @@ const BY_EXT = {
   gif: ["image", "photo"], webp: ["image", "photo"], bmp: ["image", "photo"], ico: ["image", "photo"], avif: ["image", "photo"],
   zip: ["archive", "doc.zipper"], tar: ["archive", "doc.zipper"], gz: ["archive", "doc.zipper"],
   sh: ["shell", "terminal"], bash: ["shell", "terminal"], zsh: ["shell", "terminal"], fish: ["shell", "terminal"],
-  sql: ["database", "cylinder"], lock: ["lock", "lock.doc"],
+  blood: ["drop", "drop"], sql: ["database", "cylinder"], lock: ["lock", "lock.doc"],
 };
 
 const BY_NAME = {
