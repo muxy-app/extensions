@@ -127,7 +127,7 @@
         "project-management"
       ],
       "official": false,
-      "downloads": 8,
+      "downloads": 9,
       "published_at": "2026-11-26T20:24:00Z",
       "sha256": "d09f489b4dba17436768d43d8ad0ad14806fbb3d4b1e2a63671a17a27c63691b",
       "size": 425624,
@@ -400,7 +400,7 @@
         "explorer"
       ],
       "official": true,
-      "downloads": 664,
+      "downloads": 683,
       "published_at": "2026-12-23T22:54:20Z",
       "sha256": "ac3ca0edf5d257ca00b7992f5e4b5d5bd5266fa9330b01ce423a6e84f19297fd",
       "size": 30664744,
@@ -480,7 +480,7 @@
         "source-control"
       ],
       "official": true,
-      "downloads": 526,
+      "downloads": 538,
       "published_at": "2026-12-22T01:26:02Z",
       "sha256": "2fd00ae84c3416bc730322a337165e6757ccbf1d64368f03355783f4f7a8a834",
       "size": 12099808,
@@ -737,7 +737,7 @@
         "localization"
       ],
       "official": false,
-      "downloads": 51,
+      "downloads": 53,
       "published_at": "2026-11-26T20:25:05Z",
       "sha256": "e220f60b9e03f54467a3e4444d1adf423c5855c38274fd50f72a5226c98560ef",
       "size": 1106337,
