@@ -22,7 +22,7 @@ the Muxy scale (no Tailwind).
   the page. `setDialogAnchor` routes `ask`, `confirmAction`, and `alertError`
   to it. Don't use `muxy.modal.open` or `muxy.dialog` in pages; they're slow.
 - `src/core/`: git I/O (`git.js`), pure parsers (`status.js`, `commits.js`,
-  `graph.js`, `remote.js`), and forges (`forge/gh.js`, `forge/tea.js`).
+  `graph.js`, `remote.js`), and forges (`forge/gh.js`, `forge/tea.js`, `forge/glab.js`).
 - `src/shared/`: DOM helpers, icons, menu, virtual list, prefs, base CSS.
 - `scripts/`: palette `runScript` commands, synchronous, bundled by
   `scripts/build-scripts.mjs`. They may import only pure modules.

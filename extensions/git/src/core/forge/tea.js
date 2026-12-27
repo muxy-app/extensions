@@ -1,16 +1,13 @@
-import { run, tryRun, worktreeAdd } from "@/core/git";
+import { run, tryRun } from "@/core/git";
 import { fromTea, parseTeaList, timeline } from "@/core/forge/normalize";
-import { branchSteps, currentStep, fetchStep, listStep, prRef, storedPrStep } from "@/core/forge/tea-steps";
+import { currentStep, fetchStep, listStep, storedPrStep } from "@/core/forge/tea-steps";
+import { currentBranch, refCheckout } from "@/core/forge/ref-checkout";
 
 export const kind = "gitea";
 
 export async function list(filter, limit = 100) {
   const out = await run(listStep(filter, limit));
   return parseTeaList(out, filter);
-}
-
-async function currentBranch() {
-  return (await tryRun(["git", "branch", "--show-current"])).trim();
 }
 
 async function single(number, comments = false) {
@@ -67,35 +64,7 @@ export function create({ title, body, baseBranch, draft }) {
   return run(argv);
 }
 
-async function fetchHead(number) {
-  await run(fetchStep(number));
-  return prRef(number);
-}
-
-async function prepareBranch(number) {
-  await fetchHead(number);
-  const { branch, steps } = branchSteps(number, await currentBranch());
-  for (const step of steps) await run(step);
-  return branch;
-}
-
-export async function checkout(number) {
-  const branch = await prepareBranch(number);
-  if ((await currentBranch()) !== branch) await run(["git", "switch", branch]);
-}
-
-export async function checkoutWorktree(number, path) {
-  const branch = await prepareBranch(number);
-  return worktreeAdd(path, branch);
-}
-
-export async function diff(number) {
-  const ref = await fetchHead(number);
-  const { pr } = await single(number).catch(() => ({ pr: null }));
-  const base = pr?.baseBranch ? `origin/${pr.baseBranch.replace(/^.*:/, "")}` : "origin/HEAD";
-  const mergeBase = (await tryRun(["git", "merge-base", base, ref])).trim() || base;
-  return run(["git", "diff", "--no-color", "-M", `${mergeBase}..${ref}`]);
-}
+export const { checkout, checkoutWorktree, diff } = refCheckout(fetchStep, async (number) => (await single(number)).pr.baseBranch);
 
 const NO_RUNS = "Workflow runs are only available for GitHub repositories.";
 export const runs = async () => {
