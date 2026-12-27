@@ -1,0 +1,44 @@
+{
+  "$schema": "https://raw.githubusercontent.com/muxy-app/muxy/main/docs/extensions/schema/manifest.schema.json",
+  "name": "pi-restart",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Restart pi in every non-busy Muxy terminal tab.",
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "muxy": {
+    "description": "Restart pi in every non-busy tab (⌘⌥R): stop the session, stay in the directory, come back with pi --continue. Busy tabs are left alone.",
+    "permissions": [
+      "commands:exec",
+      "commands:run-script",
+      "notifications:write"
+    ],
+    "commands": [
+      {
+        "id": "restart-idle-pi",
+        "title": "pi: Restart idle tabs",
+        "subtitle": "stop pi in every non-busy tab, then pi --continue",
+        "defaultShortcut": "cmd+opt+r",
+        "action": {
+          "kind": "runScript",
+          "script": "scripts/restart-all.js"
+        }
+      }
+    ],
+    "marketplace": {
+      "author": "Hal Gumbert",
+      "github": "campsoftware",
+      "categories": [
+        "ai",
+        "developer-tools",
+        "terminal"
+      ],
+      "icon": "assets/icon.svg",
+      "screenshots": [
+        "assets/screenshot-1.png"
+      ]
+    }
+  }
+}
