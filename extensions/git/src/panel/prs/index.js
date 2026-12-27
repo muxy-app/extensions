@@ -22,6 +22,7 @@ const FILTERS = [
 const STALE_MS = 60 * 1000;
 const POLL_MS = 30 * 1000;
 const listCache = boundedMap("muxy.git.prs", 12);
+const currentCache = boundedMap("muxy.git.pr-current", 24);
 
 function matches(pr, query) {
   if (!query) return true;
@@ -146,13 +147,18 @@ export class PrsView {
       return this.render();
     }
     const id = ++this.loadIds.current;
-    if (this.current.branch !== branch) this.current = { phase: "loading", pr: null, branch, at: 0, error: "" };
+    const key = `${this.root}\n${branch}`;
+    if (this.current.branch !== branch) {
+      const cached = currentCache.get(key);
+      this.current = cached ? { phase: "ready", pr: cached.pr, branch, at: 0, error: "" } : { phase: "loading", pr: null, branch, at: 0, error: "" };
+    }
     this.render();
     try {
       const forge = await forgeFor(this.root);
       const pr = await forge.api.current({ fresh: force });
       if (id !== this.loadIds.current) return;
       this.current = { phase: "ready", pr, branch, at: Date.now(), error: "" };
+      currentCache.set(key, { pr });
     } catch (err) {
       if (id !== this.loadIds.current) return;
       this.current = { phase: "error", pr: null, branch, at: Date.now(), error: errorMessage(err) };

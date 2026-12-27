@@ -4,6 +4,7 @@ import { openMenu } from "@/shared/menu";
 import { confirmAction, errorMessage, openUrl } from "@/shared/actions";
 import { relativeTime } from "@/shared/time";
 import { forgeFor } from "@/core/forge";
+import { boundedMap } from "@/shared/prefs";
 import { chips, iconButton, placeholder, spinner } from "@/panel/ui";
 import { openPicker } from "@/shared/popover";
 
@@ -13,6 +14,7 @@ const FILTERS = [
   { value: "failed", label: "Failed" },
 ];
 const POLL_MS = 15 * 1000;
+const runsCache = boundedMap("muxy.git.runs", 12);
 
 export function runState(run) {
   if (run.status !== "completed") return "running";
@@ -52,7 +54,10 @@ export class RunsView {
   async load() {
     const branch = this.ctl.state.status?.branch;
     const key = `${this.ctl.root}\n${this.filter === "branch" ? branch : ""}`;
-    if (this.data.key !== key) this.data = { phase: "loading", runs: [], error: "", key };
+    if (this.data.key !== key) {
+      const cached = runsCache.get(key);
+      this.data = cached ? { phase: "ready", runs: cached.runs, error: "", key } : { phase: "loading", runs: [], error: "", key };
+    }
     const id = ++this.loadId;
     this.refreshing = true;
     this.render();
@@ -61,6 +66,7 @@ export class RunsView {
       const runs = await forge.api.runs({ branch: this.filter === "branch" ? branch : undefined });
       if (id !== this.loadId) return;
       this.data = { phase: "ready", runs, error: "", key };
+      runsCache.set(key, { runs });
     } catch (err) {
       if (id !== this.loadId) return;
       this.data = { ...this.data, phase: this.data.runs.length ? "ready" : "error", error: errorMessage(err) };
