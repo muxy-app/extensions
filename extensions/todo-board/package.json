@@ -1,0 +1,78 @@
+{
+  "name": "todo-board",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "license": "MIT",
+  "scripts": {
+    "build": "vite build && node -e \"require('fs').copyFileSync('package.json','dist/package.json')\"",
+    "dev": "vite",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "vite": "^7.3.5"
+  },
+  "muxy": {
+    "$schema": "https://raw.githubusercontent.com/muxy-app/muxy/main/docs/extensions/schema/manifest.schema.json",
+    "description": "Your repo's TODO.md as a kanban board. The Markdown file stays the only copy.",
+    "commands": [
+      {
+        "id": "toggle-board",
+        "title": "TODO Board: Toggle Panel",
+        "subtitle": "kanban todo.md tasks lanes cards",
+        "action": {
+          "kind": "togglePanel",
+          "panel": "board"
+        },
+        "defaultShortcut": "ctrl+opt+b"
+      }
+    ],
+    "events": [
+      "file.changed",
+      "project.switched",
+      "worktree.switched"
+    ],
+    "marketplace": {
+      "categories": [
+        "productivity"
+      ],
+      "icon": "assets/marketplace-icon.svg",
+      "screenshots": [
+        "assets/screenshot-1.png"
+      ],
+      "author": "Eric Marchand",
+      "github": "phimage"
+    },
+    "panels": [
+      {
+        "id": "board",
+        "title": "TODO Board",
+        "icon": {
+          "svg": "assets/icon.svg"
+        },
+        "entry": "panel/index.html",
+        "position": "bottom",
+        "mode": "pinned"
+      }
+    ],
+    "permissions": [
+      "files:read",
+      "files:write",
+      "panels:write",
+      "projects:read",
+      "storage:read",
+      "storage:write",
+      "tabs:write"
+    ],
+    "topbarItems": [
+      {
+        "id": "board",
+        "icon": {
+          "svg": "assets/icon.svg"
+        },
+        "tooltip": "Toggle TODO Board",
+        "command": "toggle-board"
+      }
+    ]
+  }
+}
