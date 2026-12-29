@@ -1,0 +1,246 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--muxy-background);
+  color: var(--muxy-foreground);
+  font: 12px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--muxy-surface);
+  border: 1px solid var(--muxy-border);
+  border-radius: 5px;
+  padding: 4px 8px;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--muxy-hover);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary {
+  background: var(--muxy-accent);
+  color: var(--muxy-accent-foreground);
+  border-color: transparent;
+}
+
+button.danger {
+  color: var(--muxy-diff-remove);
+}
+
+textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+h1 {
+  font-size: 14px;
+  margin: 4px 0 8px;
+}
+
+h2 {
+  font-size: 12px;
+  margin: 16px 0 6px;
+  color: var(--muxy-foreground-muted);
+}
+
+.muted {
+  color: var(--muxy-foreground-muted);
+}
+
+.small {
+  font-size: 11px;
+}
+
+.pad {
+  padding: 0 10px;
+}
+
+.error {
+  color: var(--muxy-diff-remove);
+  margin: 6px 0;
+}
+
+.error:empty {
+  display: none;
+}
+
+.row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.setup {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.setup label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--muxy-foreground-muted);
+}
+
+.top,
+article + .head,
+.head:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--muxy-background);
+  border-bottom: 1px solid var(--muxy-border);
+}
+
+.top .head {
+  border-bottom: 0;
+}
+
+.head {
+  display: flex;
+  gap: 4px;
+  padding: 8px;
+}
+
+.search,
+.jql {
+  flex: 1;
+  min-width: 0;
+}
+
+.jql {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 4px;
+  padding: 0 8px 8px;
+}
+
+.filters select {
+  min-width: 0;
+  width: 100%;
+}
+
+.list {
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.section {
+  font-size: 11px;
+  color: var(--muxy-foreground-muted);
+  padding: 4px 4px 2px;
+}
+
+.issue {
+  text-align: left;
+  border-color: transparent;
+  background: transparent;
+  padding: 6px;
+}
+
+.issue.pinned {
+  border-color: var(--muxy-accent);
+  margin-bottom: 6px;
+}
+
+.issue-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.key {
+  font-weight: 600;
+}
+
+.summary {
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.chip {
+  margin-left: auto;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--muxy-surface);
+  border: 1px solid var(--muxy-border);
+  white-space: nowrap;
+}
+
+.chip-indeterminate {
+  background: var(--muxy-accent-soft);
+  border-color: transparent;
+}
+
+.chip-done {
+  color: var(--muxy-diff-add);
+}
+
+.more {
+  margin: 6px;
+}
+
+.detail {
+  padding: 10px 12px 16px;
+}
+
+.detail dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 10px;
+  margin: 8px 0;
+}
+
+.detail dt {
+  color: var(--muxy-foreground-muted);
+}
+
+.detail dd {
+  margin: 0;
+}
+
+.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment {
+  padding: 6px 0;
+  border-top: 1px solid var(--muxy-border);
+}

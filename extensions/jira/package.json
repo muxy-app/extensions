@@ -1,0 +1,47 @@
+{
+  "$schema": "https://raw.githubusercontent.com/muxy-app/muxy/main/docs/extensions/schema/manifest.schema.json",
+  "name": "jira",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browse, update, and comment on Jira Cloud issues from a Muxy panel.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/jira.test.mjs"
+  },
+  "muxy": {
+    "description": "Jira Cloud issues in a panel: point-and-click filters or JQL, the issue for your current branch, custom fields like owners, status changes and comments.",
+    "permissions": [
+      "panels:write",
+      "tabs:write",
+      "git:read",
+      "storage:read",
+      "storage:write",
+      "notifications:write"
+    ],
+    "panels": [
+      {
+        "id": "issues",
+        "title": "Jira",
+        "icon": { "svg": "assets/icon.svg" },
+        "entry": "panel/index.html",
+        "position": "right",
+        "mode": "pinned"
+      }
+    ],
+    "commands": [
+      {
+        "id": "toggle-panel",
+        "title": "Jira: Toggle Panel",
+        "action": { "kind": "togglePanel", "panel": "issues" }
+      }
+    ],
+    "marketplace": {
+      "author": "Harikrishnan Gopal",
+      "github": "hk151109",
+      "categories": ["productivity", "developer-tools"],
+      "icon": "assets/icon.svg",
+      "screenshots": ["assets/screenshot-1.png"]
+    }
+  }
+}
