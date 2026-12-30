@@ -2,7 +2,7 @@ import { run, tryRun } from "@/core/git";
 import { timeline } from "@/core/forge/normalize";
 import { storedPrStep } from "@/core/forge/tea-steps";
 import { currentBranch, refCheckout } from "@/core/forge/ref-checkout";
-import { branchMr, fetchStep, fromGlab, glabJob, glabNotes, glabRun, jobsStep, listStep, parseGlabList, perPage, positiveId } from "@/core/forge/glab-steps";
+import { branchListStep, branchMr, fetchStep, fromGlab, glabJob, glabNotes, glabRun, jobsStep, listStep, parseGlabList, perPage, positiveId } from "@/core/forge/glab-steps";
 
 export const kind = "gitlab";
 
@@ -20,7 +20,8 @@ export async function current() {
   try {
     const stored = (await tryRun(storedPrStep(branch))).trim();
     if (/^[1-9]\d*$/.test(stored)) return fromGlab(await view(stored));
-    return branchMr(await run(["glab", "mr", "list", "--output", "json", "--all", "--source-branch", branch]));
+    const found = branchMr(await run(branchListStep(branch)));
+    return found && fromGlab(await view(found.number));
   } catch {
     return null;
   }

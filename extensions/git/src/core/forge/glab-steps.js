@@ -4,7 +4,7 @@ const MAX_PAGE = 100;
 const STATE_FLAG = { closed: "--closed", merged: "--merged", all: "--all" };
 const DIRTY = new Set(["conflict", "broken_status"]);
 const BLOCKED = new Set(["blocked_status", "discussions_not_resolved", "not_approved", "requested_changes", "policies_denied", "jira_association_missing", "merge_request_blocked", "security_policy_violations"]);
-const RUNNING = new Set(["created", "waiting_for_resource", "preparing", "pending", "running"]);
+const RUNNING = new Set(["created", "waiting_for_resource", "preparing", "pending", "running", "canceling", "scheduled"]);
 const CONCLUSION = { success: "success", failed: "failure", canceled: "cancelled", skipped: "skipped" };
 const BUCKET = { success: "pass", failed: "fail", canceled: "cancel", skipped: "skipping", manual: "skipping" };
 
@@ -86,6 +86,14 @@ export function branchMr(stdout) {
   const data = JSON.parse(String(stdout ?? "").trim() || "[]");
   const own = (Array.isArray(data) ? data : []).find((raw) => raw.source_project_id === raw.target_project_id);
   return own ? fromGlab(own) : null;
+}
+
+export const branchListStep = (branch) => ["glab", "mr", "list", "--output", "json", "--all", "--source-branch", branch];
+
+export function currentStep(branch, stored) {
+  const number = String(stored ?? "").trim();
+  if (/^[1-9]\d*$/.test(number)) return { argv: ["glab", "mr", "view", number, "--output", "json"], parse: (out) => fromGlab(JSON.parse(out)) };
+  return { argv: branchListStep(branch), parse: branchMr };
 }
 
 export function jobsStep(pipeline) {

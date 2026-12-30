@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mergeBlocker, mergeStatus, reviewStatus } from "@/core/forge/normalize";
-import { branchMr, fetchStep, fromGlab, jobsStep, glabJob, glabNotes, glabRun, listStep, parseGlabList, positiveId } from "@/core/forge/glab-steps";
+import { current } from "@/core/forge/glab";
+import { withPrLink } from "../scripts/lib/current.js";
+import { branchMr, currentStep, fetchStep, fromGlab, jobsStep, glabJob, glabNotes, glabRun, listStep, parseGlabList, positiveId } from "@/core/forge/glab-steps";
 
 test("glab list asks for the requested state and caps the page size", () => {
   assert.deepEqual(listStep("open", 100).slice(-2), ["--per-page", "100"]);
@@ -68,4 +70,61 @@ test("glab checks read jobs from the project that ran the pipeline", () => {
   assert.equal(jobsStep(null), null);
   assert.equal(jobsStep({ id: 5, project_id: 9 }).at(-1), "projects/9/pipelines/5/jobs?per_page=100");
   assert.equal(jobsStep({ id: 5 }).at(-1), "projects/:id/pipelines/5/jobs?per_page=100");
+});
+
+test("glab pipelines that are canceling or scheduled still count as running", () => {
+  for (const status of ["canceling", "scheduled"]) {
+    assert.equal(glabRun({ id: 1, status }).status, "in_progress");
+    assert.equal(fromGlab({ iid: 1, state: "opened", head_pipeline: { status } }).checks.status, "pending");
+  }
+});
+
+test("glab current step uses the stored number, else the branch's merge requests", () => {
+  assert.deepEqual(currentStep("fix", "12\n").argv, ["glab", "mr", "view", "12", "--output", "json"]);
+  assert.equal(currentStep("fix", "12").parse(JSON.stringify({ iid: 12, web_url: "https://gl/x/-/merge_requests/12" })).url, "https://gl/x/-/merge_requests/12");
+  assert.deepEqual(currentStep("fix", "").argv, ["glab", "mr", "list", "--output", "json", "--all", "--source-branch", "fix"]);
+  assert.equal(currentStep("fix", "nope").parse(JSON.stringify([{ iid: 3, source_project_id: 1, target_project_id: 1 }])).number, 3);
+});
+
+test("glab current branch card reads the pipeline from the merge request detail", async () => {
+  const calls = [];
+  const ok = (stdout = "") => ({ exitCode: 0, stdout, stderr: "" });
+  globalThis.muxy = {
+    exec: async (argv) => {
+      calls.push(argv.join(" "));
+      if (argv[1] === "branch") return ok("fix\n");
+      if (argv[1] === "config") return { exitCode: 1, stdout: "", stderr: "" };
+      if (argv[2] === "list") return ok(JSON.stringify([{ iid: 7, state: "opened", source_project_id: 1, target_project_id: 1 }]));
+      if (argv[2] === "view") return ok(JSON.stringify({ iid: 7, state: "opened", detailed_merge_status: "mergeable", head_pipeline: { status: "failed" } }));
+      return ok();
+    },
+  };
+  const pr = await current();
+  assert.ok(calls.includes("glab mr view 7 --output json"));
+  assert.equal(pr.number, 7);
+  assert.equal(pr.checks.status, "failure");
+});
+
+test("copy PR link finds the merge request on a GitLab remote", () => {
+  const ok = (stdout = "") => ({ exitCode: 0, stdout, stderr: "" });
+  const copied = [];
+  globalThis.muxy = {
+    panes: { list: () => [] },
+    worktrees: { list: () => [] },
+    storage: { get: () => null },
+    toast: () => {},
+    dialog: { alert: ({ message }) => copied.push(`alert: ${message}`) },
+    exec: (argv) => {
+      const line = argv.join(" ");
+      if (line === "git branch --show-current") return ok("fix\n");
+      if (line === "git remote get-url origin") return ok("git@gitlab.example.com:team/app.git\n");
+      if (argv[0] === "tea") return ok("[]");
+      if (line === "glab config get --host gitlab.example.com api_host") return ok("gitlab.example.com\n");
+      if (line.startsWith("git config --get")) return { exitCode: 1, stdout: "", stderr: "" };
+      if (line.startsWith("glab mr list")) return ok(JSON.stringify([{ iid: 4, source_project_id: 1, target_project_id: 1, web_url: "https://gitlab.example.com/team/app/-/merge_requests/4" }]));
+      return { exitCode: 1, stdout: "", stderr: `unexpected ${line}` };
+    },
+  };
+  withPrLink("Could not copy", (url) => copied.push(url));
+  assert.deepEqual(copied, ["https://gitlab.example.com/team/app/-/merge_requests/4"]);
 });

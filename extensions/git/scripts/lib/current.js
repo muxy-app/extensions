@@ -1,4 +1,5 @@
-import { currentStep, loginStep, parseTeaHosts, storedPrStep } from "@/core/forge/tea-steps";
+import { currentStep as glabStep, hostStep } from "@/core/forge/glab-steps";
+import { currentStep as teaStep, loginStep, parseTeaHosts, storedPrStep } from "@/core/forge/tea-steps";
 import { remoteHost } from "@/core/remote";
 import { isMissingRepo } from "@/core/status";
 import { savedDir, TARGET_KEY, terminalPath } from "@/core/target-path";
@@ -19,9 +20,12 @@ export function withBranch(title, action) {
 
 function currentPr(branch, opts) {
   const host = remoteHost(tryExec(["git", "remote", "get-url", "origin"], opts));
-  if (host && host !== "github.com" && parseTeaHosts(tryExec(loginStep, opts)).has(host)) {
-    const { argv, parse } = currentStep(branch, tryExec(storedPrStep(branch), opts));
-    return parse(exec(argv, opts));
+  if (host && host !== "github.com") {
+    const forgeStep = parseTeaHosts(tryExec(loginStep, opts)).has(host) ? teaStep : tryExec(hostStep(host), opts).trim() ? glabStep : null;
+    if (forgeStep) {
+      const { argv, parse } = forgeStep(branch, tryExec(storedPrStep(branch), opts));
+      return parse(exec(argv, opts));
+    }
   }
   try {
     const out = exec(["gh", "pr", "view", "--json", "url"], opts);
