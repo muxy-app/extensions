@@ -1377,6 +1377,39 @@
       ]
     },
     {
+      "name": "todo-board",
+      "description": "Your repo's TODO.md as a kanban board. The Markdown file stays the only copy.",
+      "version": "0.1.0",
+      "permissions": [
+        "files:read",
+        "files:write",
+        "panels:write",
+        "projects:read",
+        "storage:read",
+        "storage:write",
+        "tabs:write"
+      ],
+      "author": {
+        "name": "Eric Marchand",
+        "github": "phimage"
+      },
+      "homepage": null,
+      "repository": null,
+      "categories": [
+        "productivity"
+      ],
+      "official": false,
+      "downloads": 0,
+      "published_at": "2026-12-30T09:04:37Z",
+      "sha256": "c0dd5f64932aa29b12272a02ba4ad6797496496068cbdd6a6d404e58c3f0fecb",
+      "size": 220503,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/todo-board%400.1.0/todo-board-0.1.0.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/todo-board%400.1.0/icon.svg",
+      "screenshot_urls": [
+        "https://github.com/muxy-app/extensions/releases/download/todo-board%400.1.0/screenshot-1.png"
+      ]
+    },
+    {
       "name": "todos",
       "description": "Per-project todo list — every Muxy project keeps its own tasks.",
       "version": "1.1.0",
