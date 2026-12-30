@@ -92,7 +92,7 @@
         "ai"
       ],
       "official": false,
-      "downloads": 48,
+      "downloads": 50,
       "published_at": "2026-11-26T20:23:56Z",
       "sha256": "bf1f4ba93d943d939a796d26119d0847c2e9f9148b2fef37e685b30d382500e3",
       "size": 429709,
@@ -400,7 +400,7 @@
         "explorer"
       ],
       "official": true,
-      "downloads": 875,
+      "downloads": 926,
       "published_at": "2026-12-23T22:54:20Z",
       "sha256": "ac3ca0edf5d257ca00b7992f5e4b5d5bd5266fa9330b01ce423a6e84f19297fd",
       "size": 30664744,
@@ -480,7 +480,7 @@
         "source-control"
       ],
       "official": true,
-      "downloads": 750,
+      "downloads": 823,
       "published_at": "2026-12-27T14:25:48Z",
       "sha256": "8fd9898f2775e5fa9c6fe48013a60278e4b6f9a9461d782991979911e2f3e1c3",
       "size": 12100061,
@@ -517,7 +517,7 @@
         "workspace"
       ],
       "official": false,
-      "downloads": 3,
+      "downloads": 4,
       "published_at": "2026-11-26T20:24:38Z",
       "sha256": "69b46e746b91ba5750b954c248a10bb388475d2430c8ed567b96539041b57695",
       "size": 354140,
@@ -690,6 +690,39 @@
       "icon_url": "https://github.com/muxy-app/extensions/releases/download/himalaya%400.1.0/icon.svg",
       "screenshot_urls": [
         "https://github.com/muxy-app/extensions/releases/download/himalaya%400.1.0/screenshot-1.png"
+      ]
+    },
+    {
+      "name": "jira",
+      "description": "Jira Cloud issues in a panel: point-and-click filters or JQL, the issue for your current branch, custom fields like owners, status changes and comments.",
+      "version": "0.1.0",
+      "permissions": [
+        "panels:write",
+        "tabs:write",
+        "git:read",
+        "storage:read",
+        "storage:write",
+        "notifications:write"
+      ],
+      "author": {
+        "name": "Harikrishnan Gopal",
+        "github": "hk151109"
+      },
+      "homepage": null,
+      "repository": null,
+      "categories": [
+        "productivity",
+        "developer-tools"
+      ],
+      "official": false,
+      "downloads": 0,
+      "published_at": "2026-12-30T09:03:11Z",
+      "sha256": "6c45585a17bf20e2a823e59fbad4e48b5b9e21e9fd2d96d315f7358803e7dbe1",
+      "size": 198484,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/jira%400.1.0/jira-0.1.0.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/jira%400.1.0/icon.svg",
+      "screenshot_urls": [
+        "https://github.com/muxy-app/extensions/releases/download/jira%400.1.0/screenshot-1.png"
       ]
     },
     {
@@ -1497,7 +1530,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 26,
+      "downloads": 28,
       "published_at": "2026-12-04T20:00:47Z",
       "sha256": "2016374a01e35da6eae6253ea5fde7d316af8020a3a657cdbb26eb3b4fe1cb07",
       "size": 1685370,
