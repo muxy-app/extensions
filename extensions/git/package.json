@@ -2,7 +2,7 @@
   "name": "git",
   "private": true,
   "type": "module",
-  "version": "2.3.2",
+  "version": "2.4.0",
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/build-scripts.mjs",
@@ -20,7 +20,7 @@
   },
   "muxy": {
     "$schema": "https://raw.githubusercontent.com/muxy-app/muxy/main/docs/extensions/schema/manifest.schema.json",
-    "description": "Official Git extension for Muxy — GitHub, Forgejo, and Gitea",
+    "description": "Official Git extension for Muxy — GitHub, GitLab, Forgejo, and Gitea",
     "permissions": [
       "commands:exec",
       "panes:read",

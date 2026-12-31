@@ -14,6 +14,7 @@ import { RunsView } from "@/panel/runs/index";
 
 const TAB_KEY = "muxy.git.tab";
 const VIEWS = { changes: ChangesView, history: HistoryView, prs: PrsView, runs: RunsView };
+const RUN_FORGES = new Set(["github", "gitlab"]);
 
 export class PanelApp {
   constructor(root) {
@@ -53,7 +54,7 @@ export class PanelApp {
 
   select(id) {
     const forge = this.ctl.state.forge;
-    if (id === "runs" && forge && forge !== "github") id = "changes";
+    if (id === "runs" && forge && !RUN_FORGES.has(forge)) id = "changes";
     this.tab = id;
     writeString(TAB_KEY, id);
     this.tabs.select(id);
@@ -97,8 +98,8 @@ export class PanelApp {
     }
     if (state.status !== prev.status) this.tabs.setCount("changes", changeCount(state.status));
     if (state.forge !== prev.forge) {
-      this.tabs.setVisible("runs", state.forge === "github");
-      if (this.tab === "runs" && state.forge && state.forge !== "github" && state.phase === "ready") this.select("changes");
+      this.tabs.setVisible("runs", RUN_FORGES.has(state.forge));
+      if (this.tab === "runs" && state.forge && !RUN_FORGES.has(state.forge) && state.phase === "ready") this.select("changes");
     }
     for (const view of this.views.values()) view.update(state, prev);
   }

@@ -75,6 +75,9 @@ The forge is detected from the repository's `origin` remote:
 - **GitHub / GitHub Enterprise** use the [`gh`](https://cli.github.com) CLI.
 - **Forgejo / Gitea** use the [`tea`](https://gitea.com/gitea/tea) CLI when the
   remote host matches one of your `tea login list` entries.
+- **GitLab / self-managed GitLab** use the [`glab`](https://gitlab.com/gitlab-org/cli)
+  CLI when the remote host is one `glab` is configured for (`glab auth login`).
+  Merge requests appear in the Pull Requests tab and pipelines in the Runs tab.
 
 Plain source control needs only `git`.
 
