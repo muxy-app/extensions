@@ -9,6 +9,7 @@ export class PortsPanel {
     this.root = root;
     this.projects = [];
     this.records = [];
+    this.server = null;
     this.groups = [];
     this.loading = true;
     this.error = null;
@@ -19,7 +20,7 @@ export class PortsPanel {
 
   async start() {
     muxy.events.subscribe("extension.ports.data", (payload) =>
-      this.onData(payload?.records || []),
+      this.onData(payload?.records || [], payload?.server || null),
     );
     muxy.events.subscribe("extension.ports.killResult", (payload) =>
       this.onKillResult(payload || {}),
@@ -42,8 +43,9 @@ export class PortsPanel {
     }
   }
 
-  onData(records) {
+  onData(records, server) {
     this.records = records;
+    this.server = server;
     this.rebuildGroups();
     this.loading = false;
     this.error = null;
@@ -66,11 +68,18 @@ export class PortsPanel {
   }
 
   rebuildGroups() {
-    this.groups = groupRecords(this.visibleRecords(), this.projects);
+    this.groups = groupRecords(this.visibleRecords(), this.projects, this.server);
+  }
+
+  // The ports are those of the server the active project lives on. "App only"
+  // matches working directories against Muxy projects, which only makes sense
+  // for this Mac.
+  get remote() {
+    return Boolean(this.server && !this.server.mac);
   }
 
   visibleRecords() {
-    if (!this.appOnly) return this.records;
+    if (this.remote || !this.appOnly) return this.records;
     return this.records.filter((rec) => isAppPort(rec, this.projects));
   }
 
@@ -116,7 +125,17 @@ export class PortsPanel {
       },
       icon("radio", 13, "text-primary"),
       h("span", null, "Ports"),
-      this.toggleAppOnly(),
+      this.remote
+        ? h(
+            "span",
+            {
+              title: "Ports of the server the active project runs on",
+              class:
+                "truncate rounded border border-border px-1 text-[10px] font-medium normal-case",
+            },
+            this.server.name,
+          )
+        : this.toggleAppOnly(),
       h(
         "button",
         {
@@ -134,7 +153,7 @@ export class PortsPanel {
       h(
         "span",
         { class: "min-w-[42px] text-right font-mono text-[11px] text-muted-foreground" },
-        this.appOnly ? `${visible}/${all}` : String(visible),
+        this.appOnly && !this.remote ? `${visible}/${all}` : String(visible),
       ),
     );
   }
@@ -163,7 +182,7 @@ export class PortsPanel {
     if (this.error) return this.message(this.error, true);
 
     if (this.groups.length === 0) {
-      const text = this.appOnly
+      const text = this.appOnly && !this.remote
         ? "No ports from Muxy projects found."
         : "No listening ports found.";
       return h(
@@ -205,7 +224,7 @@ export class PortsPanel {
           class:
             "flex items-center gap-1.5 px-0.5 text-[11px] font-medium text-muted-foreground",
         },
-        icon("folder", 11, "shrink-0 opacity-70"),
+        icon(this.remote ? "server" : "folder", 11, "shrink-0 opacity-70"),
         h("span", { class: "truncate" }, group.name),
         h("span", { class: "ml-auto font-mono opacity-70" }, String(group.ports.length)),
         h(
@@ -231,7 +250,14 @@ export class PortsPanel {
 
   chip(p) {
     const busy = this.busyPids.has(p.pid);
-    const title = p.command ? `${p.command} · pid ${p.pid}\n${p.cwd || ""}` : "";
+    const title = [
+      p.container ? `container ${p.container}` : "",
+      p.command ? `${p.command}${p.pid ? ` · pid ${p.pid}` : ""}` : "",
+      p.bind ? `bound to ${p.bind}` : "",
+      p.cwd || "",
+    ]
+      .filter(Boolean)
+      .join("\n");
 
     return h(
       "div",
@@ -249,13 +275,13 @@ export class PortsPanel {
           onclick: () => this.open(p.port),
         },
         h("span", { class: "font-mono text-[12px] font-semibold text-foreground" }, String(p.port)),
-        h("span", { class: "truncate text-[10px] text-muted-foreground" }, p.command || ""),
+        h("span", { class: "truncate text-[10px] text-muted-foreground" }, p.container || p.command || ""),
       ),
       h(
         "button",
         {
           type: "button",
-          title: `Stop port ${p.port}`,
+          title: p.container ? `docker stop ${p.container}` : `Stop port ${p.port}`,
           disabled: busy,
           class:
             "flex w-7 shrink-0 items-center justify-center border-l border-border text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-[color:var(--muxy-diff-remove)] disabled:opacity-40",

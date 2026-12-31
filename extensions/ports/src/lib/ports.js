@@ -32,7 +32,15 @@ export function isAppPort(record, projects) {
   return Boolean(matchProject(record.cwd, projects));
 }
 
-export function groupRecords(records, projects) {
+// A remote server has no Muxy project paths to match against, so its ports
+// form one group named after the server.
+export function groupRecords(records, projects, server) {
+  if (server && !server.mac) {
+    return records.length === 0
+      ? []
+      : [{ name: server.name || "Server", ports: [...records].sort((a, b) => a.port - b.port) }];
+  }
+
   const groups = new Map();
 
   for (const rec of records) {
