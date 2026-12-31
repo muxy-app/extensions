@@ -847,6 +847,31 @@ test("regression: parseClaudeRows adds model-scoped weekly limits from the limit
   assert.equal(fable.periodDuration, 604800);
 });
 
+test("regression: parseClaudeRows shows credit spend when the account has no usage windows", () => {
+  const { rows } = parseClaudeRows({
+    five_hour: null,
+    seven_day: null,
+    seven_day_sonnet: null,
+    limits: [],
+    extra_usage: { is_enabled: true, monthly_limit: 60000, used_credits: 28000, utilization: 46.7, currency: "USD", decimal_places: 2 },
+  });
+
+  assert.deepEqual(rows.map((row) => row.label), ["Credits"]);
+  assert.equal(rows[0].percent, 46.7);
+  assert.equal(rows[0].detail, "$280 / $600 used");
+});
+
+test("regression: parseClaudeRows ignores credit spend when usage windows exist or credits are off", () => {
+  const withWindows = parseClaudeRows({
+    five_hour: { utilization: 10, resets_at: "2026-11-12T15:50:00.000Z" },
+    extra_usage: { is_enabled: true, monthly_limit: 60000, used_credits: 28000, utilization: 46.7, decimal_places: 2 },
+  });
+  assert.deepEqual(withWindows.rows.map((row) => row.label), ["5h"]);
+
+  const disabled = parseClaudeRows({ extra_usage: { is_enabled: false, monthly_limit: 60000, used_credits: 0, decimal_places: 2 } });
+  assert.deepEqual(disabled.rows, []);
+});
+
 function ok(stdout) {
   return { exitCode: 0, stdout, stderr: "" };
 }

@@ -27,6 +27,15 @@ export function parseClaudeRows(payload) {
     if (value === null && resetAt === null) continue;
     rows.push(row(label, value, resetAt, value === null ? null : `${formatNumber(value)}% used`, 604800));
   }
+  // Accounts billed on usage credits (no 5h/weekly windows) report spend in extra_usage instead.
+  const credits = payload?.extra_usage;
+  const creditLimit = numberOrNull(credits?.monthly_limit);
+  if (rows.length === 0 && credits?.is_enabled && creditLimit !== null && creditLimit > 0) {
+    const scale = 10 ** (numberOrNull(credits.decimal_places) ?? 2);
+    const used = (numberOrNull(credits.used_credits) ?? 0) / scale;
+    const limit = creditLimit / scale;
+    rows.push(row("Credits", numberOrNull(credits.utilization) ?? percent(used, limit), null, `${currency(used)} / ${currency(limit)} used`));
+  }
   return { rows, planName };
 }
 
