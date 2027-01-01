@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Coding Pet</title>
+    <link rel="stylesheet" href="/src/pet/style.css" />
+  </head>
+  <body>
+    <div id="label" class="label"><strong></strong><span></span></div>
+    <div id="pet" class="pet mood-idle">
+      <div id="bubble" class="bubble"></div>
+      <svg class="cat" viewBox="204 288 616 448" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="fur" gradientUnits="userSpaceOnUse" x1="204" y1="288" x2="820" y2="736">
+            <stop offset="0" stop-color="#22d3ee"/>
+            <stop offset="0.5" stop-color="#7c7ff0"/>
+            <stop offset="1" stop-color="#ec4899"/>
+          </linearGradient>
+        </defs>
+        <path d="M204 288h112v56h-112zM708 288h112v56h-112zM204 344h168v56h-168zM652 344h168v56h-168zM204 400h616v56h-616zM204 456h616v56h-616zM204 512h616v56h-616zM204 568h616v56h-616zM204 624h616v56h-616zM260 680h504v56h-504z" fill="url(#fur)"/>
+        <path class="eye" d="M316 438h44v44h-44zM360 482h44v44h-44zM316 526h44v44h-44z" fill="#171720"/>
+        <path class="closed" d="M300 510h132v36h-132z" fill="#171720"/>
+        <path class="cursor" d="M560 526h150v44h-150z" fill="#171720"/>
+      </svg>
+      <canvas id="sprite"></canvas>
+      <div class="shadow"></div>
+    </div>
+    <script type="module" src="/src/pet/main.js"></script>
+  </body>
+</html>

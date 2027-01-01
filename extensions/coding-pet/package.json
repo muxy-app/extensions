@@ -1,0 +1,96 @@
+{
+  "name": "coding-pet",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node scripts/build-background.mjs && node scripts/copy-manifest.mjs",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "vite": "^7.3.5"
+  },
+  "muxy": {
+    "$schema": "https://raw.githubusercontent.com/muxy-app/muxy/main/docs/extensions/schema/manifest.schema.json",
+    "description": "A pet that floats over your workspace and reacts to your agents: busy, waiting for you, celebrating, asleep when it's quiet. A terminal cat, or any Petdex pet.",
+    "background": "background.js",
+    "permissions": [
+      "agents:read",
+      "panels:write",
+      "storage:read",
+      "storage:write",
+      "commands:exec",
+      "agents:write",
+      "projects:read",
+      "worktrees:read"
+    ],
+    "events": [
+      "agent.status",
+      "notification.posted",
+      "panel.opened",
+      "panel.closed",
+      "project.switched"
+    ],
+    "commands": [
+      {
+        "id": "toggle-pet",
+        "title": "Coding Pet: Show / Hide Pet",
+        "subtitle": "toggle the desktop pet",
+        "action": {
+          "kind": "togglePanel",
+          "panel": "pet"
+        }
+      },
+      {
+        "id": "choose-pet",
+        "title": "Coding Pet: Choose Pet",
+        "subtitle": "pick a pet from Petdex",
+        "action": {
+          "kind": "openPanel",
+          "panel": "picker"
+        }
+      }
+    ],
+    "panels": [
+      {
+        "id": "pet",
+        "entry": "pet/index.html",
+        "mode": "detached",
+        "chrome": "none",
+        "transparent": true,
+        "clickThrough": true,
+        "scope": "global",
+        "movable": true,
+        "resizable": false,
+        "frame": {
+          "x": 80,
+          "y": 480,
+          "width": 140,
+          "height": 140
+        }
+      },
+      {
+        "id": "picker",
+        "title": "Choose a pet",
+        "icon": {
+          "symbol": "paw"
+        },
+        "entry": "picker/index.html",
+        "position": "right"
+      }
+    ],
+    "marketplace": {
+      "author": "phimage",
+      "github": "phimage",
+      "categories": [
+        "productivity"
+      ],
+      "icon": "assets/icon.svg",
+      "screenshots": [
+        "assets/screenshots/screenshot-1.png"
+      ]
+    }
+  }
+}
