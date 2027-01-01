@@ -63,7 +63,7 @@
         "ai"
       ],
       "official": false,
-      "downloads": 16,
+      "downloads": 17,
       "published_at": "2026-11-26T20:23:52Z",
       "sha256": "97885d9d252bd24d0d9a93fd65e0f58d42c9afbfe0ed517daf50520dbc5cec4f",
       "size": 1656662,
@@ -92,7 +92,7 @@
         "ai"
       ],
       "official": false,
-      "downloads": 50,
+      "downloads": 52,
       "published_at": "2026-11-26T20:23:56Z",
       "sha256": "bf1f4ba93d943d939a796d26119d0847c2e9f9148b2fef37e685b30d382500e3",
       "size": 429709,
@@ -160,7 +160,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 19,
+      "downloads": 20,
       "published_at": "2026-12-03T17:33:40Z",
       "sha256": "a80dea2d06ce248435e0c759fe558bdc7b29f224bed25ef8834e7588a4e2fb9d",
       "size": 113534,
@@ -329,7 +329,7 @@
         "dockerfile"
       ],
       "official": false,
-      "downloads": 11,
+      "downloads": 12,
       "published_at": "2026-11-26T20:24:21Z",
       "sha256": "d135761f8b6b4c8c45f89c87c9ca3185a6de7d3524d59f00860896f3db4c2c45",
       "size": 1078107,
@@ -400,7 +400,7 @@
         "explorer"
       ],
       "official": true,
-      "downloads": 962,
+      "downloads": 990,
       "published_at": "2026-12-23T22:54:20Z",
       "sha256": "ac3ca0edf5d257ca00b7992f5e4b5d5bd5266fa9330b01ce423a6e84f19297fd",
       "size": 30664744,
@@ -480,7 +480,7 @@
         "source-control"
       ],
       "official": true,
-      "downloads": 877,
+      "downloads": 912,
       "published_at": "2026-12-31T10:03:11Z",
       "sha256": "29ebf5fda1f6e287aa8fe7e22254adfb0ce6d17f092a8db2012f0311f603a036",
       "size": 12112849,
@@ -715,7 +715,7 @@
         "developer-tools"
       ],
       "official": false,
-      "downloads": 1,
+      "downloads": 2,
       "published_at": "2026-12-30T09:03:11Z",
       "sha256": "6c45585a17bf20e2a823e59fbad4e48b5b9e21e9fd2d96d315f7358803e7dbe1",
       "size": 198484,
@@ -770,7 +770,7 @@
         "localization"
       ],
       "official": false,
-      "downloads": 65,
+      "downloads": 66,
       "published_at": "2026-11-26T20:25:05Z",
       "sha256": "e220f60b9e03f54467a3e4444d1adf423c5855c38274fd50f72a5226c98560ef",
       "size": 1106337,
@@ -1331,7 +1331,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 21,
+      "downloads": 22,
       "published_at": "2026-11-26T20:25:53Z",
       "sha256": "fa6dadc9e14262cbe14b871367b29956152b84382b968e92417c3961ec357eb6",
       "size": 454464,
@@ -1563,7 +1563,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 28,
+      "downloads": 29,
       "published_at": "2026-12-04T20:00:47Z",
       "sha256": "2016374a01e35da6eae6253ea5fde7d316af8020a3a657cdbb26eb3b4fe1cb07",
       "size": 1685370,
