@@ -6,7 +6,8 @@
 const POLL_MS = 5000;
 const KILL_REFRESH_DELAY_MS = 350;
 
-let cache = []; // { port, pid, command, cwd }
+let cache = []; // { port, pid, command, cwd, container, bind }
+let server = null; // { name, address, mac } of the active project's server
 
 function portFromName(name) {
   const idx = name.lastIndexOf(":");
@@ -62,7 +63,7 @@ function parseCwds(stdout) {
   return cwds;
 }
 
-async function scan() {
+async function scanMac() {
   let listenOut = "";
 
   try {
@@ -100,16 +101,118 @@ async function scan() {
   return out;
 }
 
+// `muxy.exec` runs on the server of the active project, so everything below
+// describes that server: this Mac, or a remote Muxy server (usually Linux).
+async function probe() {
+  const res = await muxy.exec(
+    { shell: "uname -s; hostname; hostname -I 2>/dev/null; true" },
+    { timeoutMs: 8000 },
+  );
+  const [os = "", name = "", ips = ""] = (res.stdout || "").split("\n");
+  const address =
+    ips.trim().split(/\s+/).find((ip) => /^\d+\.\d+\.\d+\.\d+$/.test(ip)) || name.trim();
+
+  return { name: name.trim(), address, mac: os.trim() === "Darwin" };
+}
+
+// Linux: `ss` lists the listeners (`sudo -n`, when allowed, also shows other
+// users' processes). The cgroup of each pid names its Docker container and
+// `docker ps` covers ports published through docker-proxy.
+const LINUX_SCRIPT = [
+  'S=""; sudo -n true 2>/dev/null && S="sudo -n"',
+  'OUT=$($S ss -H -tlnp 2>/dev/null)',
+  'echo "$OUT"',
+  "echo '@@DOCKER'",
+  "docker ps --no-trunc --format '{{.ID}}\\t{{.Names}}\\t{{.Ports}}' 2>/dev/null",
+  "echo '@@CGROUP'",
+  `echo "$OUT" | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u | while read p; do echo "$p $(grep -o '[0-9a-f]\\{64\\}' /proc/$p/cgroup 2>/dev/null | head -1)"; done`,
+].join("\n");
+
+function parseLinux(stdout) {
+  const sections = { ss: [], docker: [], cgroup: [] };
+  let current = "ss";
+
+  for (const line of stdout.split("\n")) {
+    if (line === "@@DOCKER") current = "docker";
+    else if (line === "@@CGROUP") current = "cgroup";
+    else if (line.trim()) sections[current].push(line);
+  }
+
+  const nameById = new Map();
+  const nameByPort = new Map();
+  for (const line of sections.docker) {
+    const [id, name, ports = ""] = line.split("\t");
+    if (!id || !name) continue;
+
+    nameById.set(id, name);
+    for (const m of ports.matchAll(/(?:\d+\.\d+\.\d+\.\d+|\[::\]):(\d+)(?:-(\d+))?->/g)) {
+      const from = Number(m[1]);
+      const to = Number(m[2] || m[1]);
+      for (let port = from; port <= to && port - from < 1000; port++) nameByPort.set(port, name);
+    }
+  }
+
+  const containerByPid = new Map();
+  for (const line of sections.cgroup) {
+    const [pid, id] = line.trim().split(/\s+/);
+    if (pid && id && nameById.has(id)) containerByPid.set(Number(pid), nameById.get(id));
+  }
+
+  const seen = new Map();
+  for (const line of sections.ss) {
+    const local = line.trim().split(/\s+/)[3];
+    const port = local && portFromName(local);
+    if (!port) continue;
+
+    const proc = line.match(/\("([^"]+)",pid=(\d+)/);
+    const pid = proc ? Number(proc[2]) : 0;
+    const rec = {
+      port,
+      pid,
+      command: proc ? proc[1] : "",
+      cwd: "",
+      container: containerByPid.get(pid) || nameByPort.get(port) || "",
+      bind: local.slice(0, local.lastIndexOf(":")),
+    };
+
+    // IPv4 and IPv6 listeners share a port: keep the one that says the most.
+    const prev = seen.get(port);
+    if (!prev || (!prev.pid && rec.pid) || (!prev.container && rec.container)) {
+      seen.set(port, rec);
+    }
+  }
+
+  return [...seen.values()];
+}
+
+async function scanLinux() {
+  const res = await muxy.exec({ shell: LINUX_SCRIPT }, { timeoutMs: 15000 });
+  return parseLinux(res.stdout || "");
+}
+
+async function scan() {
+  try {
+    server = await probe();
+    return server.mac ? await scanMac() : await scanLinux();
+  } catch (err) {
+    console.warn("ports: scan failed", err?.message || err);
+    return cache;
+  }
+}
+
 async function refresh() {
   cache = await scan();
   await emitData();
 }
 
 async function emitData() {
-  await muxy.events.emit("extension.ports.data", { records: cache });
+  await muxy.events.emit("extension.ports.data", { records: cache, server });
 }
 
-function targetPids(payload) {
+const CONTAINER_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+
+// One entry per thing to stop: a container (several ports can share one), or a pid.
+function targetRecords(payload) {
   const requestedPorts = new Set(
     (payload?.ports || [])
       .map((port) => Number(port))
@@ -120,15 +223,36 @@ function targetPids(payload) {
       .map((pid) => Number(pid))
       .filter((pid) => Number.isInteger(pid) && pid > 0),
   );
-  const pids = new Set();
+  const targets = new Map();
 
   for (const rec of cache) {
-    if (requestedPorts.has(rec.port) || requestedPids.has(rec.pid)) {
-      pids.add(rec.pid);
-    }
+    if (!requestedPorts.has(rec.port) && !requestedPids.has(rec.pid)) continue;
+    targets.set(rec.container ? `c:${rec.container}` : `p:${rec.pid}:${rec.port}`, rec);
   }
 
-  return [...pids];
+  return [...targets.values()];
+}
+
+async function stopRecord(rec) {
+  if (rec.container) {
+    if (!CONTAINER_RE.test(rec.container)) throw new Error(`bad container name ${rec.container}`);
+    await muxy.exec(["docker", "stop", rec.container], { timeoutMs: 30000 });
+    return rec.container;
+  }
+  if (!rec.pid) throw new Error("process unknown (needs passwordless sudo on the server)");
+
+  // Other users' processes (e.g. root-owned services on a Linux server) need sudo.
+  const pid = String(rec.pid);
+  if (server?.mac) {
+    await muxy.exec(["kill", "-TERM", pid], { timeoutMs: 5000 });
+  } else {
+    try {
+      await muxy.exec(["kill", "-TERM", pid], { timeoutMs: 5000 });
+    } catch {
+      await muxy.exec(["sudo", "-n", "kill", "-TERM", pid], { timeoutMs: 5000 });
+    }
+  }
+  return rec.pid;
 }
 
 function sleep(ms) {
@@ -136,16 +260,22 @@ function sleep(ms) {
 }
 
 async function killPorts(payload) {
-  const pids = targetPids(payload);
   const killed = [];
   const failed = [];
 
-  for (const pid of pids) {
+  // `muxy.exec` follows the active project. Make sure it is still the server
+  // that was listed before stopping anything on it.
+  const current = await probe();
+  if (current.name !== server?.name) {
+    await refresh();
+    throw new Error("the active project is on a different server now");
+  }
+
+  for (const rec of targetRecords(payload)) {
     try {
-      await muxy.exec(["kill", "-TERM", String(pid)], { timeoutMs: 5000 });
-      killed.push(pid);
+      killed.push(await stopRecord(rec));
     } catch (err) {
-      failed.push({ pid, message: err?.message || String(err) });
+      failed.push({ pid: rec.pid, message: err?.message || String(err) });
     }
   }
 
@@ -163,8 +293,11 @@ muxy.events.subscribe("extension.ports.open", async (payload) => {
   const port = payload?.port;
   if (!port) return;
 
+  // Open on this computer (`open` would run on the server), at the server's address.
+  const host = server && !server.mac ? server.address : "localhost";
+
   try {
-    await muxy.exec(["open", `http://localhost:${port}`]);
+    await muxy.app.openExternal(`http://${host}:${port}`);
   } catch (err) {
     console.warn("ports: open failed", err?.message || err);
   }
@@ -179,6 +312,12 @@ muxy.events.subscribe("extension.ports.kill", async (payload) => {
       failed: [{ message: err?.message || String(err) }],
     });
   }
+});
+
+// A different project can live on a different server: rescan right away.
+muxy.events.subscribe("project.switched", () => {
+  cache = [];
+  refresh();
 });
 
 refresh();
