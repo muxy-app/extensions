@@ -1,0 +1,90 @@
+/* Only the list scrolls, so nothing above it ever covers a pet. */
+header {
+  flex: none;
+  padding-top: 8px;
+}
+
+#preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+#preview img,
+#preview canvas {
+  flex: none;
+  width: 56px;
+  height: 61px;
+}
+
+#preview canvas,
+#preview.sprite img {
+  display: none;
+}
+
+#preview.sprite canvas {
+  display: block;
+}
+
+#preview p {
+  margin: 0;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100vh;
+  margin: 0;
+  padding: 0 10px;
+  overflow: hidden;
+  color: var(--muxy-foreground, #ddd);
+  background: var(--muxy-background, #1e1e1e);
+  font: 13px/1.4 system-ui, sans-serif;
+}
+
+select,
+input,
+button {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--muxy-border, #444);
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover,
+button.chosen {
+  border-color: var(--muxy-accent, #6a9fff);
+}
+
+ul {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 0 10px;
+  list-style: none;
+}
+
+small,
+p {
+  opacity: 0.65;
+}
+
+small {
+  display: block;
+}
+
+button[hidden] {
+  display: none;
+}

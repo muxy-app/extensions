@@ -1,0 +1,257 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pet {
+  position: absolute;
+  left: calc(50% - 70px * var(--s, 1));
+  bottom: 0;
+  scale: var(--s, 1);
+  transform-origin: 0 100%;
+  width: 140px;
+  height: 140px;
+  cursor: grab;
+}
+
+.pet:active {
+  cursor: grabbing;
+}
+
+.cat {
+  position: absolute;
+  left: 20px;
+  top: 47px;
+  width: 100px;
+  height: 73px;
+  overflow: visible;
+  transform-origin: 50% 100%;
+}
+
+.closed {
+  opacity: 0;
+}
+
+.eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 6s infinite;
+}
+
+.shadow {
+  position: absolute;
+  left: 38px;
+  bottom: 12px;
+  width: 64px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.18);
+  filter: blur(2px);
+}
+
+.bubble {
+  position: absolute;
+  right: 6px;
+  top: 2px;
+  min-width: 22px;
+  padding: 2px 6px;
+  border-radius: 10px;
+  background: rgba(43, 43, 51, 0.85);
+  color: #f5ead8;
+  font: 600 13px/1.4 system-ui, sans-serif;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(4px) scale(0.8);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.bubble.show {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* Idle: breathes, and the cursor blinks. */
+.mood-idle .cat {
+  animation: breathe 3.2s ease-in-out infinite;
+}
+
+.mood-idle .cursor {
+  animation: caret 1.2s step-end infinite;
+}
+
+/* Working: bustles while the cursor types. */
+.mood-working .cat {
+  animation: hustle 0.55s ease-in-out infinite;
+}
+
+.mood-working .cursor {
+  animation: type 0.8s steps(4) infinite;
+}
+
+/* Waiting: hops to get attention. */
+.mood-waiting .cat {
+  animation: hop 0.9s ease-in-out infinite;
+}
+
+/* Asleep: eyes closed, dimmed and slow. */
+.mood-sleeping .cat {
+  opacity: 0.6;
+  animation: breathe 5s ease-in-out infinite;
+}
+
+.mood-sleeping .eye {
+  opacity: 0;
+  animation: none;
+}
+
+.mood-sleeping .closed {
+  opacity: 1;
+}
+
+.mood-sleeping .bubble {
+  animation: zfloat 2.4s ease-in-out infinite;
+}
+
+/* Happy: jumps. */
+.mood-happy .cat {
+  animation: jump 0.7s ease-in-out infinite;
+}
+
+.petted .cat {
+  animation: squash 0.7s ease-in-out;
+}
+
+@keyframes blink {
+  0%, 94%, 100% { transform: scaleY(1); }
+  97% { transform: scaleY(0.1); }
+}
+
+@keyframes caret {
+  50% { opacity: 0; }
+}
+
+@keyframes type {
+  from { transform: translateX(-60px); }
+  to { transform: translateX(40px); }
+}
+
+@keyframes breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(0.985, 1.035); }
+}
+
+@keyframes hustle {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-3px) rotate(-2deg); }
+}
+
+@keyframes hop {
+  0%, 100% { transform: translateY(0); }
+  40%, 60% { transform: translateY(-9px); }
+}
+
+@keyframes jump {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  30% { transform: translateY(-14px) scaleY(1.05); }
+  60% { transform: translateY(0) scaleY(0.94); }
+}
+
+@keyframes squash {
+  0%, 100% { transform: scale(1, 1); }
+  30% { transform: scale(1.12, 0.88); }
+  60% { transform: scale(0.94, 1.08); }
+}
+
+@keyframes zfloat {
+  0%, 100% { transform: translateY(0); opacity: 0.7; }
+  50% { transform: translateY(-4px); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cat,
+  .cat path,
+  .bubble {
+    animation: none !important;
+  }
+}
+
+#sprite {
+  display: none;
+  position: absolute;
+  left: 10px;
+  top: 6px;
+  width: 120px;
+  height: 130px;
+  transform-origin: 50% 90%;
+}
+
+.sprite #sprite {
+  display: block;
+}
+
+.sprite .cat,
+.sprite .shadow {
+  display: none;
+}
+
+.sprite .bubble {
+  z-index: 1;
+}
+
+.petted #sprite {
+  animation: squash 0.7s ease-in-out;
+}
+
+.label {
+  display: none;
+  box-sizing: border-box;
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 2px;
+  height: 40px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: rgba(43, 43, 51, 0.9);
+  color: #f5ead8;
+  font: 11px/1.45 system-ui, sans-serif;
+  text-align: center;
+  cursor: pointer;
+}
+
+.label.show {
+  display: block;
+}
+
+.label strong,
+.label span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.label span {
+  opacity: 0.75;
+}
+
+/* Tucked: the pet's middle sits on the window edge, so half of it shows. */
+.tucked-right .pet {
+  left: calc(-26px * var(--s, 1));
+}
+
+.tucked-left .pet {
+  left: calc(-70px * var(--s, 1));
+}
+
+.tucked-right .label,
+.tucked-left .label {
+  display: none;
+}
