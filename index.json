@@ -241,6 +241,40 @@
       ]
     },
     {
+      "name": "coding-pet",
+      "description": "A pet that floats over your workspace and reacts to your agents: busy, waiting for you, celebrating, asleep when it's quiet. A terminal cat, or any Petdex pet.",
+      "version": "0.1.0",
+      "permissions": [
+        "agents:read",
+        "panels:write",
+        "storage:read",
+        "storage:write",
+        "commands:exec",
+        "agents:write",
+        "projects:read",
+        "worktrees:read"
+      ],
+      "author": {
+        "name": "phimage",
+        "github": "phimage"
+      },
+      "homepage": null,
+      "repository": null,
+      "categories": [
+        "productivity"
+      ],
+      "official": false,
+      "downloads": 0,
+      "published_at": "2027-01-02T09:04:13Z",
+      "sha256": "529a7f595d3638febdd138a70d0f52c4e1c853f74e98d1c76383180065f81524",
+      "size": 162136,
+      "download_url": "https://github.com/muxy-app/extensions/releases/download/coding-pet%400.1.0/coding-pet-0.1.0.zip",
+      "icon_url": "https://github.com/muxy-app/extensions/releases/download/coding-pet%400.1.0/icon.svg",
+      "screenshot_urls": [
+        "https://github.com/muxy-app/extensions/releases/download/coding-pet%400.1.0/screenshot-1.png"
+      ]
+    },
+    {
       "name": "commands",
       "description": "Pinned command launcher — run claude, codex and your own commands in a new terminal from the topbar.",
       "version": "0.1.1",
@@ -400,7 +434,7 @@
         "explorer"
       ],
       "official": true,
-      "downloads": 990,
+      "downloads": 1008,
       "published_at": "2026-12-23T22:54:20Z",
       "sha256": "ac3ca0edf5d257ca00b7992f5e4b5d5bd5266fa9330b01ce423a6e84f19297fd",
       "size": 30664744,
@@ -480,7 +514,7 @@
         "source-control"
       ],
       "official": true,
-      "downloads": 912,
+      "downloads": 937,
       "published_at": "2026-12-31T10:03:11Z",
       "sha256": "29ebf5fda1f6e287aa8fe7e22254adfb0ce6d17f092a8db2012f0311f603a036",
       "size": 12112849,
@@ -1262,7 +1296,7 @@
         "terminal"
       ],
       "official": false,
-      "downloads": 10,
+      "downloads": 11,
       "published_at": "2026-11-26T20:25:49Z",
       "sha256": "52fbbfd64cba1a61807db612f67deb7cc094db6251a8eea14435e7b73092aff1",
       "size": 247521,
@@ -1399,7 +1433,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 1,
+      "downloads": 2,
       "published_at": "2026-12-30T09:04:37Z",
       "sha256": "c0dd5f64932aa29b12272a02ba4ad6797496496068cbdd6a6d404e58c3f0fecb",
       "size": 220503,
@@ -1429,7 +1463,7 @@
         "productivity"
       ],
       "official": false,
-      "downloads": 7,
+      "downloads": 8,
       "published_at": "2026-11-26T20:26:01Z",
       "sha256": "0e4360bc626fd2c9387a539f9ce699dd0bbb847b2a422e64a522dc5d0d4b5652",
       "size": 123439,
